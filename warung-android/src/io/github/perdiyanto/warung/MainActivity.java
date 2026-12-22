@@ -63,10 +63,13 @@ public class MainActivity extends Activity {
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (hasilFile != null) hasilFile.onReceiveValue(null);
                 hasilFile = cb;
-                // Banyak pengelola file tidak mengenali .json, jadi semua jenis ditampilkan.
+                // Untuk foto tampilkan gambar saja. Untuk cadangan tampilkan semua jenis,
+                // karena banyak pengelola file tidak mengenali .json.
+                String[] jenis = p.getAcceptTypes();
+                boolean gambar = jenis != null && jenis.length > 0 && jenis[0].startsWith("image/");
                 Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
                 i.addCategory(Intent.CATEGORY_OPENABLE);
-                i.setType("*/*");
+                i.setType(gambar ? "image/*" : "*/*");
                 try {
                     startActivityForResult(i, PILIH_FILE);
                 } catch (ActivityNotFoundException e) {
@@ -100,6 +103,8 @@ public class MainActivity extends Activity {
         if (path.endsWith(".js")) return "text/javascript";
         if (path.endsWith(".svg")) return "image/svg+xml";
         if (path.endsWith(".png")) return "image/png";
+        if (path.endsWith(".webp")) return "image/webp";
+        if (path.endsWith(".woff2")) return "font/woff2";
         return "application/json";
     }
 

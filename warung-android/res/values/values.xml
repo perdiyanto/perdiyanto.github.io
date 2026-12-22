@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Warung</string>
-    <color name="biru">#1b4b9b</color>
+    <color name="langit">#7cc4e0</color>
     <style name="Tema" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:statusBarColor">#12356f</item>
+        <item name="android:statusBarColor">#2f7ea6</item>
         <item name="android:windowBackground">@android:color/white</item>
     </style>
 </resources>

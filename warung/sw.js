@@ -1,6 +1,6 @@
 // Naikkan angka versi setiap kali file aplikasi berubah, supaya pengguna mendapat versi baru.
-const CACHE = 'warung-v2';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'warung-v3';
+const FILES = ['./', 'index.html', 'style.css', 'ikon.js', 'app.js', 'pemandangan.webp', 'font/mali.woff2', 'font/nunito.woff2', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))));
