@@ -238,18 +238,19 @@ const tombolBatal = '<button type="button" data-act="tutup">Batal</button>';
 
 function dlgBarang(b, barcode = '') {
   const v = b || { nama: '', kategori: '', satuan: 'pcs', barcode, beli: 0, jual: 0, stok: 0, min: 5 };
-  const kat = [...new Set(data.barang.map(x => x.kategori).filter(Boolean))];
+  const kat = [...new Set(data.barang.map(x => x.kategori).filter(Boolean))].sort();
+  const satuan = [...new Set(['pcs', 'bungkus', 'botol', 'sachet', 'kg', 'liter', 'tabung', ...data.barang.map(x => x.satuan)])];
+  const pilihan = (nama, daftar) => !daftar.length ? '' : `<div class="chips">${daftar.map(x =>
+    `<button type="button" data-act="isi" data-nama="${nama}" data-id="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   buka(`<h2 id="dlgJudul">${b ? 'Ubah barang' : 'Tambah barang'}</h2><form data-form="barang" data-id="${esc(b?.id)}" novalidate><div class="isian">
     <label class="penuh">Nama barang<input name="nama" value="${esc(v.nama)}" autocomplete="off"></label>
-    <label>Harga jual (Rp)<input name="jual" inputmode="numeric" data-uang value="${isiUang(v.jual)}"></label>
-    <label>Harga beli (Rp)<input name="beli" inputmode="numeric" data-uang value="${isiUang(v.beli)}" placeholder="Untuk hitung laba"></label>
-    <label>Stok<input name="stok" inputmode="decimal" value="${isiJumlah(v.stok)}"></label>
-    <label>Satuan<input name="satuan" value="${esc(v.satuan)}" list="lSatuan" autocomplete="off"></label>
-    <label>Tandai menipis di<input name="min" inputmode="decimal" value="${isiJumlah(v.min)}"></label>
-    <label>Kategori<input name="kategori" value="${esc(v.kategori)}" list="lKat" autocomplete="off"></label>
+    <label>Harga jual (Rp)<input name="jual" inputmode="numeric" data-uang data-kosong="wajib" autocomplete="off" value="${isiUang(v.jual)}"></label>
+    <label>Harga beli (Rp)<input name="beli" inputmode="numeric" data-uang data-kosong autocomplete="off" value="${isiUang(v.beli)}" placeholder="Boleh kosong"></label>
+    <label>Stok<input name="stok" inputmode="decimal" data-kosong="wajib" autocomplete="off" value="${isiJumlah(v.stok)}"></label>
+    <label>Tandai menipis di<input name="min" inputmode="decimal" data-kosong="wajib" autocomplete="off" value="${isiJumlah(v.min)}"></label>
+    <div class="penuh"><label>Satuan<input name="satuan" data-kosong="wajib" value="${esc(v.satuan)}" autocomplete="off"></label>${pilihan('satuan', satuan)}</div>
+    <div class="penuh"><label>Kategori<input name="kategori" data-kosong value="${esc(v.kategori)}" placeholder="Boleh kosong" autocomplete="off"></label>${pilihan('kategori', kat)}</div>
     <label class="penuh">Barcode (boleh kosong)<input name="barcode" value="${esc(v.barcode)}" autocomplete="off"></label></div>
-    <datalist id="lSatuan"><option>pcs<option>bungkus<option>botol<option>sachet<option>kg<option>liter<option>tabung</datalist>
-    <datalist id="lKat">${kat.map(k => `<option value="${esc(k)}">`).join('')}</datalist>
     <p class="galat" role="alert"></p><div class="tombol">${b ? `<button type="button" class="bahaya" data-act="barang-hapus" data-id="${esc(b.id)}">Hapus</button>` : ''}
     ${tombolBatal}<button class="utama">Simpan</button></div></form>`);
 }
@@ -351,6 +352,7 @@ const aksi = {
   'tutup-keranjang': () => $('#keranjang').classList.remove('buka'),
   bayar: dlgBayar,
   uang: el => { $('[name=uang]', dlg).value = isiUang(el.dataset.id); galat(''); hitungKembalian(); },
+  isi: el => { $(`[name=${el.dataset.nama}]`, dlg).value = el.dataset.id; galat(''); },
   'barang-baru': () => dlgBarang(),
   'barang-ubah': el => dlgBarang(cariId(data.barang, el.dataset.id)),
   'barang-hapus': el => {
@@ -363,7 +365,7 @@ const aksi = {
     const b = cariId(data.barang, el.dataset.id);
     buka(`<h2 id="dlgJudul">Tambah stok ${esc(b.nama)}</h2><p class="redup">Stok sekarang ${angka(b.stok)} ${esc(b.satuan)}</p><br>
       <form data-form="stok" data-id="${esc(b.id)}" novalidate><div class="isian"><label>Jumlah masuk<input name="qty" inputmode="decimal" autocomplete="off"></label>
-      <label>Harga beli per ${esc(b.satuan)}<input name="beli" inputmode="numeric" data-uang value="${isiUang(b.beli)}"></label></div>
+      <label>Harga beli per ${esc(b.satuan)}<input name="beli" inputmode="numeric" data-uang data-kosong autocomplete="off" value="${isiUang(b.beli)}"></label></div>
       <p class="galat" role="alert"></p><div class="tombol">${tombolBatal}<button class="utama">Simpan</button></div></form>`);
   },
   contoh: () => {
@@ -495,14 +497,31 @@ const kirim = {
 dlg.addEventListener('submit', e => {
   e.preventDefault();
   galat('');
+  kembalikan(document.activeElement); // Enter mengirim formulir tanpa meninggalkan isian
   kirim[e.target.dataset.form](e.target.elements, e.target.dataset.id || '');
 });
 
 /* ---------- Isian ---------- */
+// Isian bertanda data-kosong langsung kosong saat diketuk. Jika ditinggal tanpa diketik, nilai lama kembali.
+// Dengan "wajib", nilai lama juga kembali jika isian ditinggal kosong setelah diketik.
+function kembalikan(el) {
+  if (!el?.dataset || el.dataset.lama === undefined) return;
+  if (!el.value.trim() && (!el.dataset.diketik || el.dataset.kosong === 'wajib')) el.value = el.dataset.lama;
+  delete el.dataset.lama;
+  delete el.dataset.diketik;
+}
+dlg.addEventListener('focusin', e => {
+  const el = e.target;
+  if (el.dataset.kosong === undefined || el.dataset.lama !== undefined) return;
+  el.dataset.lama = el.value;
+  el.value = '';
+});
+dlg.addEventListener('focusout', e => kembalikan(e.target));
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'cariKasir') gambarKasir();
   if (el.id === 'cariBarang') gambarBarang();
+  if (el.dataset.lama !== undefined) el.dataset.diketik = '1';
   if (el.matches('[data-uang]')) el.value = isiUang(bacaUang(el.value));
   if (el.name === 'uang') hitungKembalian();
   if (dlg.contains(el)) galat('');

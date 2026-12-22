@@ -111,6 +111,7 @@ dialog h2 { font-size: 20px; margin-bottom: 12px; }
 .isian { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .isian label, .label { display: block; font-size: 14px; font-weight: 600; }
 .isian label input, .isian label select { margin-top: 4px; font-size: 16px; font-weight: 400; }
+.isian > * { min-width: 0; }
 .isian .penuh { grid-column: 1 / -1; }
 .tombol { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
 .tombol > * { flex: 1 1 auto; }
