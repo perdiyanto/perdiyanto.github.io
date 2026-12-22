@@ -47,7 +47,7 @@ input, select {
 .btn-kepala { flex: none; font-size: 14px; }
 
 .menu {
-  position: fixed; inset: auto 0 0 0; z-index: 6; display: grid; grid-template-columns: repeat(4, 1fr);
+  position: fixed; inset: auto 0 0 0; z-index: 6; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--kertas); border-top: 1px solid var(--garis); padding-bottom: env(safe-area-inset-bottom);
 }
 .menu button { height: var(--nav); border: 0; border-radius: 0; background: none; font-weight: 600; color: var(--redup); padding: 0; border-top: 4px solid transparent; }
@@ -137,6 +137,21 @@ dialog h2 { font-size: 20px; margin-bottom: 12px; }
 }
 #toast:empty { display: none; }
 
+.uang-atas { display: grid; gap: 14px; margin-bottom: 14px; }
+.uang-atas .ringkas { margin: 0; }
+.ringkas dl .jumlah { border-top: 2px solid var(--tepi); font-weight: 700; }
+.kembali + .label, .kembali + .isian { margin-top: 14px; }
+details { margin-top: 14px; border: 1px solid var(--garis); border-radius: 14px; padding: 0 12px; }
+summary { padding: 12px 0; font-weight: 700; cursor: pointer; }
+details > :last-child { margin-bottom: 14px; }
+.paket { display: grid; grid-template-columns: 1.1fr .8fr 1.3fr 44px; gap: 8px; align-items: end; margin-bottom: 10px; }
+.paket button { padding: 0; }
+.paket input { padding: 8px; }
+.pilih-satuan { display: grid; gap: 10px; }
+.pilih-satuan button { display: flex; justify-content: space-between; align-items: center; min-height: 60px; gap: 12px; text-align: left; }
+.centang { display: flex !important; align-items: center; gap: 10px; min-height: 44px; }
+.centang input { width: 22px; min-height: 22px; margin: 0 !important; flex: none; accent-color: var(--utama); }
+
 /* Gambar dan sentuhan lucu */
 h2, h3, .total, .besar, .produk b { font-family: Mali, Nunito, sans-serif; font-weight: 700; }
 button { font-weight: 700; box-shadow: 0 3px 0 var(--garis); }
@@ -182,7 +197,7 @@ dialog > .kucing + h2 { text-align: center; }
   .kasir { display: grid; grid-template-columns: 1fr 370px; gap: 18px; align-items: start; }
   .keranjang, .keranjang.buka { display: flex; position: sticky; inset: auto; top: 72px; z-index: 1; height: calc(100dvh - var(--kepala) - 88px); min-height: 340px; border: 1px solid var(--garis); border-radius: 18px; }
   .keranjang [data-act="tutup-keranjang"], .bar-keranjang { display: none !important; }
-  .dua { grid-template-columns: 1fr 1fr; }
+  .dua, .uang-atas { grid-template-columns: 1fr 1fr; align-items: start; }
   #toast { bottom: 24px; }
 }
 @media print {

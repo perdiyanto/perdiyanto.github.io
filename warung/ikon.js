@@ -47,6 +47,7 @@ const IKON = {
   kasir: kecil('<path d="M9 14 13 5M23 14 19 5"/><path fill="#f3b25f" d="M4 13h24l-3 14H7z"/><path d="M12 18v5M16 18v5M20 18v5"/>'),
   barang: kecil('<path fill="#e2a869" d="M5 12h22v15H5z"/><path fill="#f3cf98" d="M5 12l3-6h16l3 6z"/><path fill="#7dbb64" d="M13 12h6v6l-3-2-3 2z"/>'),
   kasbon: kecil('<path fill="#e8745a" d="M7 4h17q2 0 2 2v20q0 2-2 2H7z"/><path fill="#fff6e4" d="M12 9h10v7H12z"/><path d="M7 4v24M14 12.500h6M4 9h5M4 16h5M4 23h5"/>'),
+  uang: kecil('<path fill="#7dbb64" d="M4 10h21q3 0 3 3v12q0 3-3 3H7q-3 0-3-3z"/><path fill="#a5d68a" d="M4 10q0-3 3-4l14-2v6z"/><circle cx="22" cy="19" r="3.500" fill="#fbd35f"/>'),
   laporan: kecil('<path fill="#7dbb64" d="M5 18h5v9H5z"/><path fill="#fbd35f" d="M13.500 12h5v15h-5z"/><path fill="#6db9dc" d="M22 6h5v21h-5z"/><path d="M3 28h26"/>'),
   pengaturan: kecil('<path fill="#fbd35f" d="M14 3h4l1 4 3 1 4-2 3 3-2 4 1 3 4 1v0l-4 3-1 3 2 4-3 2-4-2-3 1-1 3h-4l-1-3-3-1-4 2-3-2 2-4-1-3-4-3 4-1 1-3-2-4 3-3 4 2 3-1z" transform="translate(1.600 1.600) scale(.9)"/><circle cx="16" cy="16.500" r="4" fill="#fff6e4"/>'),
   kamera: kecil('<path fill="#8ec9ea" d="M4 10h6l2-4h8l2 4h6v16H4z"/><circle cx="16" cy="17.500" r="5" fill="#fff6e4"/>'),
