@@ -45,8 +45,11 @@ input, select {
   font: 700 21px/1.25 Mali, Nunito, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 0 #5b4636;
 }
 .papan { min-width: 0; }
-.status-sinkron { min-height: 30px; margin-top: 12px; padding: 2px 12px; font-size: 13px; background: #fffdf6ee; box-shadow: none; }
+.info { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+.status-sinkron { min-height: 30px; padding: 2px 12px; font-size: 13px; background: #fffdf6ee; box-shadow: none; }
 .mode-kasir :is([data-act="barang-baru"], [data-act="barang-ubah"], [data-act="stok"], [data-act="contoh"], [data-act="trx-batal"], [data-act="keluar-hapus"], [data-act="cadangkan"], [data-act="pulihkan"]) { display: none !important; }
+#cuaca { display: inline-flex; align-items: center; gap: 5px; }
+#cuaca .ik { width: 20px; height: 20px; }
 .status-sinkron.awas { background: var(--kuning); }
 .btn-kepala { flex: none; font-size: 14px; }
 
@@ -161,6 +164,28 @@ details > :last-child { margin-bottom: 14px; }
 .centang { display: flex !important; align-items: center; gap: 10px; min-height: 44px; }
 .centang input { width: 22px; min-height: 22px; margin: 0 !important; flex: none; accent-color: var(--utama); }
 
+.lencana { position: absolute; top: 4px; left: calc(50% + 8px); min-width: 20px; padding: 0 5px; border-radius: 10px; background: var(--merah); color: #fff; font-size: 12px; line-height: 20px; text-align: center; }
+.bar-restock { width: 100%; margin-top: 10px; text-align: left; background: #ffeabf; border-color: #e0b85c; font-size: 14px; }
+.pengingat { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 30; max-width: 460px; margin: 0 auto; padding: 14px; background: var(--kertas); border: 3px solid var(--kayu); border-radius: 22px; box-shadow: 0 8px 24px rgb(48 66 40 / .35); display: grid; grid-template-columns: 76px 1fr; gap: 4px 12px; align-items: center; }
+.pengingat .kucing { width: 76px; height: 70px; margin: 0; }
+.pengingat .aksi { grid-column: 1 / -1; }
+.pengingat .aksi button { flex: 1; }
+.ingat { padding: 6px 0; border-bottom: 1px solid var(--garis); font-weight: 600; }
+.ingat input[type="time"] { width: 146px; flex: none; }
+.cuaca-kini { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.cuaca-kini .ik { width: 72px; height: 72px; }
+.jam-cuaca { display: flex; gap: 8px; overflow-x: auto; margin-top: 12px; padding-bottom: 6px; }
+.jam-cuaca > div { flex: none; width: 58px; display: grid; justify-items: center; gap: 2px; padding: 6px 0; border-radius: 12px; background: var(--langit); }
+#isiCuaca > p:last-child { margin-top: 12px; }
+.chips.lipat { flex-wrap: wrap; }
+.susun { flex-wrap: wrap; }
+.susun > .brg { flex: 1 1 220px; }
+.susun > .aksi { flex: 1 0 auto !important; justify-content: flex-end; }
+.geser { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; font-weight: 700; text-align: center; }
+.geser button { width: 48px; flex: none; }
+.geser button:disabled { opacity: .35; }
+.nomor { flex: none; width: 24px; text-align: center; font: 700 17px Mali, Nunito, sans-serif; color: var(--kayu); }
+
 /* Gambar dan sentuhan lucu */
 h2, h3, .total, .besar, .produk b { font-family: Mali, Nunito, sans-serif; font-weight: 700; }
 button { font-weight: 700; box-shadow: 0 3px 0 var(--garis); }
@@ -170,7 +195,7 @@ button.utama { box-shadow: 0 3px 0 var(--utama-tua); }
 .polos, .menu button { box-shadow: none; }
 .ik { width: 26px; height: 26px; flex: none; vertical-align: middle; }
 .btn-kepala .ik, #pilihFoto .ik { margin-right: 6px; }
-.menu button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; line-height: 1.2; }
+.menu button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; line-height: 1.2; }
 .menu [data-ikon] { display: grid; }
 .menu button[aria-current] { background: var(--utama-muda); }
 .menu button[aria-current] .ik { transform: scale(1.15); }

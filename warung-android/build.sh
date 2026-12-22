@@ -15,10 +15,11 @@ cd "$(dirname "$0")"
 out="${1:-$PWD/build/warung.apk}"
 mkdir -p "$(dirname "$out")"
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-mkdir -p "$tmp/assets" "$tmp/kelas"
+mkdir -p "$tmp/assets" "$tmp/kelas" "$tmp/r"
 cp -r ../warung "$tmp/assets/"
 rm "$tmp/assets/warung/sw.js"
-javac -nowarn -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_JAR" -d "$tmp/kelas" $(find src -name '*.java')
+aapt package -f -m -J "$tmp/r" -M AndroidManifest.xml -S res -I "$ANDROID_JAR"
+javac -nowarn -source 8 -target 8 -encoding UTF-8 -classpath "$ANDROID_JAR" -d "$tmp/kelas" $(find src "$tmp/r" -name '*.java')
 dalvik-exchange --dex --min-sdk-version=24 --output="$tmp/classes.dex" "$tmp/kelas"
 aapt package -f -0 arsc -M AndroidManifest.xml -S res -A "$tmp/assets" -I "$ANDROID_JAR" -F "$tmp/a.apk"
 (cd "$tmp" && aapt add a.apk classes.dex >/dev/null)

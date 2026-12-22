@@ -94,7 +94,9 @@ function muat() {
 
 let data = muat();
 let keranjang = new Map(); // "idBarang|idPaket" -> { id, pid, q }; pid kosong = satuan dasar
-let tab = 'kasir', kategori = '', rentang = 0, hanyaTipis = false;
+let tab = 'kasir', kategori = '', rentang = 0;
+let saringan = '', hariMati = 14; // menu Barang: '', 'tipis', 'restock', 'mati'
+const terlaris = { jenis: 'hari', mundur: 0, urut: 'qty' };
 
 // Semua perubahan lewat sini. Jika gagal tersimpan, perubahan dibatalkan.
 function ubah(fn) {
@@ -186,6 +188,47 @@ const gambarBarangHtml = (id, nama) => foto.has(id) ? `<img src="${esc(foto.get(
 const cariId = (daftar, id) => daftar.find(x => x.id === id);
 const saldo = pid => data.bon.reduce((j, b) => (b.pelangganId === pid ? j + b.jumlah : j), 0);
 const isTipis = b => b.stok <= b.min;
+
+/* Barang laku dan tidak laku, dihitung dari transaksi yang tidak dibatalkan. */
+const HARI = 864e5, HARI_RATA = 14, HARI_CUKUP = 3;
+// uid() diawali waktu pembuatannya, jadi umur barang bisa dibaca dari id. 0 = tidak diketahui, dianggap lama.
+const dibuat = b => { const t = parseInt(b.id.slice(0, 8), 36); return t > 16e11 && t <= Date.now() ? t : 0; };
+const terjual = (dari, sampai = Infinity) => {
+  const m = new Map();
+  for (const t of data.trx) {
+    if (t.batal || t.waktu < dari || t.waktu >= sampai) continue;
+    for (const i of t.items) {
+      const x = m.get(i.id) || { id: i.id, nama: i.nama, satuan: i.dasar, qty: 0, nilai: 0, akhir: 0 };
+      x.qty += i.qty * i.isi;
+      x.nilai += Math.round(i.jual * i.qty);
+      x.akhir = Math.max(x.akhir, t.waktu);
+      m.set(i.id, x);
+    }
+  }
+  return m;
+};
+// Barang yang terjual 14 hari terakhir dan stoknya menipis atau hanya cukup beberapa hari lagi.
+function perluRestock() {
+  const kini = Date.now(), awal = awalHari(HARI_RATA - 1), jual = terjual(awal);
+  const pertama = data.trx.reduce((a, t) => Math.min(a, t.waktu), kini);
+  const hasil = [];
+  for (const b of data.barang) {
+    const x = jual.get(b.id);
+    if (!x) continue;
+    // Warung atau barang baru dihitung dari umurnya, minimal 3 hari supaya satu hari ramai tidak menipu.
+    const hari = Math.min(HARI_RATA, Math.max(3, (kini - Math.max(awal, pertama, dibuat(b))) / HARI));
+    const rata = x.qty / hari, sisa = Math.max(0, b.stok) / rata;
+    if (isTipis(b) || sisa <= HARI_CUKUP) hasil.push({ b, rata, sisa, saran: Math.max(1, Math.ceil(Math.max(rata * 7, b.min * 2) - b.stok - 1e-6)) });
+  }
+  return hasil.sort((a, b) => a.sisa - b.sisa);
+}
+// Barang yang masih ada stoknya tetapi tidak terjual selama sekian hari. Barang yang lebih baru dari itu belum dinilai.
+function tidakLaku(hari) {
+  const batas = awalHari(hari), jual = terjual(0);
+  return data.barang.filter(b => b.stok > 0 && dibuat(b) < batas && (jual.get(b.id)?.akhir || 0) < batas)
+    .map(b => ({ b, akhir: jual.get(b.id)?.akhir || 0, modal: Math.round(b.stok * b.beli) })).sort((a, b) => a.akhir - b.akhir || b.modal - a.modal);
+}
+const teksRata = (b, n) => (b.ecerIsi > 1 ? teksJumlah(b, n) : `${angka(n >= 10 ? Math.round(n) : Math.round(n * 10) / 10)} ${b.satuan}`);
 // Satuan selain satuan dasar. "isi" = berapa satuan dasar per unit, jadi batang dari bungkus isi 12 = 1/12.
 const ECER = 'ecer';
 const satuanLain = b => [...(b.ecerIsi > 1 ? [{ id: ECER, nama: b.ecerNama, isi: 1 / b.ecerIsi, harga: b.ecerHarga }] : []), ...b.paket];
@@ -262,6 +305,11 @@ function gambar() {
   document.querySelectorAll('.menu button').forEach(b => {
     if (b.dataset.tab === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
   });
+  const nRestock = perluRestock().length;
+  $('#lencana').hidden = $('#barRestock').hidden = !nRestock;
+  $('#lencana').textContent = nRestock;
+  $('#barRestock').textContent = `${nRestock} barang laku hampir habis. Ketuk untuk melihat.`;
+  segarkanPengingat();
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== 'tab-' + tab; });
   ({ kasir: gambarKasir, barang: gambarBarang, kasbon: gambarKasbon, uang: gambarUang, laporan: gambarLaporan })[tab]();
 }
@@ -313,17 +361,23 @@ function gambarKasir() {
 
 function gambarBarang() {
   const q = $('#cariBarang').value;
-  const nTipis = data.barang.filter(isTipis).length;
-  if (!nTipis) hanyaTipis = false;
-  const daftar = data.barang.filter(b => cocok(b, q) && (!hanyaTipis || isTipis(b))).sort(urutNama);
+  const nTipis = data.barang.filter(isTipis).length, restock = perluRestock(), mati = tidakLaku(hariMati);
+  if ((saringan === 'tipis' && !nTipis) || (saringan === 'restock' && !restock.length)) saringan = '';
+  // Keterangan tambahan per barang, sekaligus urutannya.
+  const ket = new Map(saringan === 'restock' ? restock.map(x => [x.b, `Laku sekitar ${esc(teksRata(x.b, x.rata))} per hari, ${x.sisa < 1 ? 'habis hari ini' : `cukup ${Math.floor(x.sisa)} hari lagi`}<br><b class="hijau">Saran beli ${angka(x.saran)} ${esc(x.b.satuan)}</b>`])
+    : saringan === 'mati' ? mati.map(x => [x.b, `${x.akhir ? `Terakhir terjual ${Math.round((awalHari() - new Date(x.akhir).setHours(0, 0, 0, 0)) / HARI)} hari lalu` : 'Belum pernah terjual'}${x.modal && !adalahKasir() ? `<br>Modal tertahan ${rp(x.modal)}` : ''}`]) : []);
+  const daftar = ket.size || saringan === 'mati' ? [...ket.keys()].filter(b => cocok(b, q)) : data.barang.filter(b => cocok(b, q) && (!saringan || isTipis(b))).sort(urutNama);
+  const chip = (id, l) => `<button data-act="filter-stok" data-id="${id}" aria-pressed="${saringan === id}">${l}</button>`;
   $('#daftarBarang').innerHTML = !data.barang.length ? '<br>' + belumAdaBarang : `
-    <div class="chips"><button data-act="filter-stok" data-id="" aria-pressed="${!hanyaTipis}">Semua (${data.barang.length})</button>
-    ${nTipis ? `<button data-act="filter-stok" data-id="1" aria-pressed="${hanyaTipis}">Stok menipis (${nTipis})</button>` : ''}</div>
-    ${daftar.length ? `<ul class="daftar">${daftar.map(b => `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(b.id, b.nama)}</span><div><b>${esc(b.nama)}</b>
-      <div class="kecil redup">${rp(b.jual)}<br><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${esc(teksJumlah(b, b.stok))}</span></div></div></div>
+    <div class="chips lipat">${chip('', `Semua (${data.barang.length})`)}${restock.length ? chip('restock', `Perlu restock (${restock.length})`) : ''}${nTipis ? chip('tipis', `Stok menipis (${nTipis})`) : ''}${chip('mati', `Tidak laku (${mati.length})`)}</div>
+    ${saringan === 'restock' ? `<p class="kecil redup">Barang yang laku dan stoknya menipis atau hanya cukup ${HARI_CUKUP} hari. Saran beli untuk sekitar seminggu.</p><br>` : ''}
+    ${saringan === 'mati' ? `<div class="ringkas"><div>Tidak terjual selama</div><div class="chips">${[7, 14, 30].map(n => `<button data-act="hari-mati" data-id="${n}" aria-pressed="${n === hariMati}">${n} hari</button>`).join('')}</div>
+      ${!adalahKasir() && mati.length ? `<p>Modal tertahan <b>${rp(mati.reduce((j, x) => j + x.modal, 0))}</b></p>` : ''}<p class="kecil redup">Barang yang baru ditambahkan kurang dari ${hariMati} hari belum dinilai.</p></div>` : ''}
+    ${daftar.length ? `<ul class="daftar">${daftar.map(b => `<li class="baris ${ket.has(b) ? 'susun' : ''}"><div class="brg"><span class="gbr mini">${gambarBarangHtml(b.id, b.nama)}</span><div><b>${esc(b.nama)}</b>
+      <div class="kecil redup">${rp(b.jual)}<br><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${esc(teksJumlah(b, b.stok))}</span>${ket.has(b) ? '<br>' + ket.get(b) : ''}</div></div></div>
       <div class="aksi"><button data-act="stok" data-id="${esc(b.id)}" aria-label="Tambah stok ${esc(b.nama)}">+ Stok</button>
       <button data-act="barang-ubah" data-id="${esc(b.id)}" aria-label="Ubah ${esc(b.nama)}">Ubah</button></div></li>`).join('')}</ul>`
-      : '<div class="kosong">Tidak ada barang yang cocok.</div>'}`;
+      : `<div class="kosong">${saringan === 'mati' && !q ? `Tidak ada barang yang mengendap selama ${hariMati} hari.` : 'Tidak ada barang yang cocok.'}</div>`}`;
 }
 
 function gambarKasbon() {
@@ -337,11 +391,34 @@ function gambarKasbon() {
 }
 const labelSaldo = s => s > 0 ? `<b class="merah">${rp(s)}</b>` : s < 0 ? `<span class="hijau">Lebih bayar ${rp(-s)}</span>` : '<span class="hijau">Lunas</span>';
 
+// Awal, akhir, dan nama satu periode kalender. Minggu dimulai hari Senin.
+function periode(jenis, mundur) {
+  const d = new Date(), y = d.getFullYear(), b = d.getMonth(), h = d.getDate();
+  const [a, z] = jenis === 'hari' ? [new Date(y, b, h - mundur), new Date(y, b, h - mundur + 1)]
+    : jenis === 'minggu' ? [0, 7].map(n => new Date(y, b, h - (d.getDay() + 6) % 7 - 7 * mundur + n)) : [new Date(y, b - mundur, 1), new Date(y, b - mundur + 1, 1)];
+  const pendek = t => t.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+  const nama = jenis === 'hari' ? tgl(a) : jenis === 'minggu' ? `${pendek(a)} sampai ${pendek(new Date(z - 1))}` : a.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  return { awal: a.getTime(), akhir: z.getTime(), nama };
+}
+function htmlTerlaris() {
+  const { jenis, mundur, urut } = terlaris, p = periode(jenis, mundur);
+  const daftar = [...terjual(p.awal, p.akhir).values()].sort((a, b) => b[urut] - a[urut] || b.nilai - a.nilai).slice(0, 10);
+  const chip = (act, id, l, aktif) => `<button data-act="${act}" data-id="${id}" aria-pressed="${aktif}">${l}</button>`;
+  return `<h2>Produk terlaris</h2><div class="chips">${[['hari', 'Harian'], ['minggu', 'Mingguan'], ['bulan', 'Bulanan']].map(([id, l]) => chip('laris-jenis', id, l, id === jenis)).join('')}</div>
+    <div class="geser"><button data-act="laris-geser" data-id="1" aria-label="Periode sebelumnya">‹</button><span id="larisPeriode">${mundur ? '' : { hari: 'Hari ini', minggu: 'Minggu ini', bulan: 'Bulan ini' }[jenis] + '<br>'}<span class="${mundur ? '' : 'kecil redup'}">${p.nama}</span></span>
+      <button data-act="laris-geser" data-id="-1" aria-label="Periode berikutnya" ${mundur ? '' : 'disabled'}>›</button></div>
+    ${daftar.length ? `<ul class="daftar" id="terlaris">${daftar.map((l, i) => {
+      const b = cariId(data.barang, l.id);
+      return `<li class="baris"><div class="brg"><span class="nomor">${i + 1}</span><span class="gbr mini">${gambarBarangHtml(l.id, l.nama)}</span><div><b>${esc(l.nama)}</b><div class="kecil redup">${esc(b ? teksJumlah(b, l.qty) : `${angka(l.qty)} ${l.satuan}`)}</div></div></div><span>${rp(l.nilai)}</span></li>`;
+    }).join('')}</ul>` : `<div class="kosong">${kucing()}<p>Belum ada penjualan di periode ini.</p></div>`}
+    <div class="chips">${chip('laris-urut', 'qty', 'Urut jumlah', urut === 'qty')}${chip('laris-urut', 'nilai', 'Urut nilai jual', urut === 'nilai')}</div>`;
+}
+
 function gambarLaporan() {
   const semua = data.trx.filter(t => t.waktu >= awalHari(rentang)).sort((a, b) => b.waktu - a.waktu);
   const sah = semua.filter(t => !t.batal);
   const omzet = sah.reduce((j, t) => j + t.total, 0);
-  const per = { tunai: 0, qris: 0, kasbon: 0 }, laku = new Map(), hari = new Map();
+  const per = { tunai: 0, qris: 0, kasbon: 0 }, hari = new Map();
   let laba = 0, tanpaModal = false;
   for (const t of sah) {
     per[t.metode] += t.total;
@@ -350,11 +427,8 @@ function gambarLaporan() {
     for (const i of t.items) {
       const nilai = Math.round(i.jual * i.qty);
       if (i.beli) laba += nilai - i.beli * i.qty; else tanpaModal = true;
-      const l = laku.get(i.id) || { id: i.id, nama: i.nama, satuan: i.dasar, qty: 0, nilai: 0 };
-      l.qty += i.qty * i.isi; l.nilai += nilai; laku.set(i.id, l);
     }
   }
-  const terlaris = [...laku.values()].sort((a, b) => b.nilai - a.nilai).slice(0, 10);
   const bayarBon = data.bon.filter(b => b.waktu >= awalHari(rentang) && b.jumlah < 0).reduce((j, b) => j - b.jumlah, 0);
   const keluar = { biaya: 0, stok: 0, pribadi: 0 };
   for (const k of data.keluar) if (k.waktu >= awalHari(rentang)) keluar[JENIS[k.jenis].biaya ? 'biaya' : k.jenis] += k.jumlah;
@@ -372,9 +446,7 @@ function gambarLaporan() {
       ${!adalahKasir() && (keluar.stok || keluar.pribadi) ? `<h3 class="sub">Uang keluar lainnya</h3><dl><div><dt>Belanja stok</dt><dd>${rp(keluar.stok)}</dd></div><div><dt>Diambil pribadi</dt><dd>${rp(keluar.pribadi)}</dd></div></dl>
       <p class="kecil redup">Belanja stok tidak mengurangi untung di sini, karena modal barang dihitung saat barangnya terjual.</p>` : ''}
       ${tanpaModal && !adalahKasir() ? '<p class="kecil redup">Laba belum menghitung barang yang harga belinya kosong.</p>' : ''}</div>
-    <div class="dua"><div><h2>Paling laku</h2>${terlaris.length ? `<ul class="daftar">${terlaris.map(l =>
-      `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(l.id, l.nama)}</span><div><b>${esc(l.nama)}</b><div class="kecil redup">${esc(cariId(data.barang, l.id) ? teksJumlah(cariId(data.barang, l.id), l.qty) : `${angka(l.qty)} ${l.satuan}`)}</div></div></div><span>${rp(l.nilai)}</span></li>`).join('')}</ul>`
-      : `<div class="kosong">${kucing()}<p>Belum ada penjualan.</p></div>`}
+    <div class="dua"><div>${htmlTerlaris()}
       ${rentang && hari.size ? `<h2>Penjualan per hari</h2><ul class="daftar">${[...hari].map(([h, v]) =>
         `<li class="baris"><div><b>${h}</b><div class="kecil redup">${v.n} transaksi</div></div><span>${rp(v.total)}</span></li>`).join('')}</ul>` : ''}</div>
     <div><h2>Transaksi</h2>${semua.length ? `<ul class="daftar">${semua.slice(0, BATAS).map(t => `<li><button class="polos baris" data-act="struk" data-id="${esc(t.id)}">
@@ -386,7 +458,10 @@ function gambarLaporan() {
 }
 
 function htmlDompet() {
-  if (adalahKasir()) return '';
+  if (adalahKasir()) { // hanya melihat jumlahnya
+    const s = saldoDompet(), total = s.tunai + s.rekening;
+    return `<div class="ringkas dompet"><div class="redup">Total uang warung</div>${saldoAwal() ? `<div class="besar ${total < 0 ? 'merah' : ''}" id="totalDompet">${rp(total)}</div>` : '<p>Saldo awalnya belum diisi pemilik.</p>'}</div>`;
+  }
   if (!saldoAwal()) return `<div class="ringkas dompet"><h2>Dompet warung</h2><p>Lihat total uang warung, tunai dan di rekening. Isi saldo awal sekali saja, lalu jumlahnya berubah sendiri mengikuti penjualan dan pengeluaran.</p>
     <button class="utama lebar" data-act="dompet" data-id="awal">Isi saldo awal</button></div>`;
   const a = aliranDompet(), s = saldoDompet(a), hari = a.filter(x => x.waktu >= awalHari() && !x.awal).map(x => x.tunai + x.rekening);
@@ -448,6 +523,7 @@ function buka(html) {
 }
 const tutup = () => dlg.close();
 const galat = pesan => { const g = $('.galat', dlg); if (g) g.textContent = pesan; };
+const tombolHarian = '<h3 class="sub">Cuaca dan pengingat</h3><div class="tombol" style="margin-top:0"><button data-act="cuaca">Cuaca</button><button data-act="atur-pengingat">Pengingat makan dan pulang</button></div>';
 const tombolBatal = '<button type="button" data-act="tutup">Batal</button>';
 
 // Foto pada formulir yang sedang dibuka: undefined = tidak diubah, null = dihapus.
@@ -683,7 +759,12 @@ const aksi = {
     if (!confirm(`Hapus ${b.nama}? Riwayat penjualannya tetap ada.`)) return;
     if (ubah(d => { d.barang = d.barang.filter(x => x.id !== b.id); })) { tutup(); toast('Barang dihapus'); simpanFoto(b.id, null).catch(() => {}); }
   },
-  'filter-stok': el => { hanyaTipis = !!el.dataset.id; gambarBarang(); },
+  'filter-stok': el => { saringan = el.dataset.id; gambarBarang(); },
+  'hari-mati': el => { hariMati = Number(el.dataset.id); gambarBarang(); },
+  'lihat-restock': () => { $('#pengingat').hidden = true; saringan = 'restock'; $('#cariBarang').value = ''; aksi.tab({ dataset: { tab: 'barang' } }); },
+  'laris-jenis': el => { terlaris.jenis = el.dataset.id; terlaris.mundur = 0; gambarLaporan(); },
+  'laris-geser': el => { terlaris.mundur = Math.max(0, terlaris.mundur + Number(el.dataset.id)); gambarLaporan(); },
+  'laris-urut': el => { terlaris.urut = el.dataset.id; gambarLaporan(); },
   stok: el => {
     const b = cariId(data.barang, el.dataset.id);
     buka(`<h2 id="dlgJudul">Tambah stok ${esc(b.nama)}</h2><p class="redup">Stok sekarang ${esc(teksJumlah(b, b.stok))}</p><br>
@@ -722,12 +803,12 @@ const aksi = {
       d.bon = d.bon.filter(b => b.trxId !== id);
     })) { tutup(); toast('Transaksi dibatalkan'); }
   },
-  pengaturan: () => { if (adalahKasir()) { buka(`<h2 id="dlgJudul">Pengaturan</h2>${htmlSinkron()}<div class="tombol"><button data-act="tutup">Tutup</button></div>`); return gambarStatus(); }
+  pengaturan: () => { if (adalahKasir()) { buka(`<h2 id="dlgJudul">Pengaturan</h2>${tombolHarian}${htmlSinkron()}<div class="tombol"><button data-act="tutup">Tutup</button></div>`); return gambarStatus(); }
     buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
     <label class="penuh">Nama warung<input name="nama" value="${esc(data.toko.nama)}" autocomplete="off"></label>
     <label class="penuh">Alamat di struk<input name="alamat" value="${esc(data.toko.alamat)}" autocomplete="off"></label></div>
     <p class="galat" role="alert"></p><button class="utama lebar">Simpan</button></form>
-    ${htmlSinkron()}<h3 class="sub">Cadangan data</h3><p class="kecil redup">Unduh cadangan secara rutin. Tanpa akun, data hanya tersimpan di perangkat ini dan hilang bila HP rusak atau data browser dihapus.</p>
+    ${tombolHarian}${htmlSinkron()}<h3 class="sub">Cadangan data</h3><p class="kecil redup">Unduh cadangan secara rutin. Tanpa akun, data hanya tersimpan di perangkat ini dan hilang bila HP rusak atau data browser dihapus.</p>
     <div class="tombol"><button data-act="cadangkan">Unduh cadangan</button><button data-act="pulihkan">Pulihkan cadangan</button><button data-act="tutup">Tutup</button></div>`); gambarStatus(); },
   cadangkan: () => {
     const d = new Date(), dua = n => String(n).padStart(2, '0');
@@ -996,6 +1077,7 @@ document.querySelectorAll('[data-ikon]').forEach(el => { el.innerHTML = IKON[el.
 gambar();
 const fotoSiap = muatFoto().then(gambar, () => toast('Foto barang tidak bisa dimuat.'));
 mulaiSinkron();
+mulaiHarian();
 // Tombol kembali di APK. Mengembalikan true jika ada yang ditutup.
 window.kembaliAndroid = () => {
   const k = $('#keranjang');

@@ -14,22 +14,25 @@
 <body>
 <header class="kepala">
   <div class="papan"><h1 id="namaToko">Warung</h1>
-  <button id="statusSinkron" class="status-sinkron" data-act="pengaturan" hidden></button></div>
+  <div class="info"><button id="statusSinkron" class="status-sinkron" data-act="pengaturan" hidden></button><button id="cuaca" class="status-sinkron" data-act="cuaca"></button></div></div>
   <button class="btn-kepala" data-act="pengaturan"><span data-ikon="pengaturan"></span>Pengaturan</button>
 </header>
 
 <nav class="menu" aria-label="Menu utama">
   <button data-act="tab" data-tab="kasir"><span data-ikon="kasir"></span>Kasir</button>
-  <button data-act="tab" data-tab="barang"><span data-ikon="barang"></span>Barang</button>
+  <button data-act="tab" data-tab="barang"><span data-ikon="barang"></span>Barang<span id="lencana" class="lencana" hidden></span></button>
   <button data-act="tab" data-tab="kasbon"><span data-ikon="kasbon"></span>Kasbon</button>
   <button data-act="tab" data-tab="uang"><span data-ikon="uang"></span>Uang</button>
   <button data-act="tab" data-tab="laporan"><span data-ikon="laporan"></span>Laporan</button>
 </nav>
 
+<div id="pengingat" class="pengingat" role="alert" hidden></div>
+
 <main>
   <section id="tab-kasir" class="kasir">
     <div class="pilih">
       <input id="cariKasir" type="search" placeholder="Cari barang atau scan barcode" aria-label="Cari barang atau scan barcode" autocomplete="off">
+      <button id="barRestock" class="bar-restock" data-act="lihat-restock" hidden></button>
       <div id="kategori" class="chips"></div>
       <div id="rak" class="rak"></div>
     </div>
@@ -64,6 +67,7 @@
 <input id="filePulihkan" type="file" accept="application/json,.json" hidden>
 <script src="ikon.js"></script>
 <script src="sinkron.js"></script>
+<script src="harian.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

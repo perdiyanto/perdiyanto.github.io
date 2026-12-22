@@ -52,5 +52,11 @@ const IKON = {
   uang: kecil('<path fill="#7dbb64" d="M4 10h21q3 0 3 3v12q0 3-3 3H7q-3 0-3-3z"/><path fill="#a5d68a" d="M4 10q0-3 3-4l14-2v6z"/><circle cx="22" cy="19" r="3.500" fill="#fbd35f"/>'),
   laporan: kecil('<path fill="#7dbb64" d="M5 18h5v9H5z"/><path fill="#fbd35f" d="M13.500 12h5v15h-5z"/><path fill="#6db9dc" d="M22 6h5v21h-5z"/><path d="M3 28h26"/>'),
   pengaturan: kecil('<path fill="#fbd35f" d="M14 3h4l1 4 3 1 4-2 3 3-2 4 1 3 4 1v0l-4 3-1 3 2 4-3 2-4-2-3 1-1 3h-4l-1-3-3-1-4 2-3-2 2-4-1-3-4-3 4-1 1-3-2-4 3-3 4 2 3-1z" transform="translate(1.600 1.600) scale(.9)"/><circle cx="16" cy="16.500" r="4" fill="#fff6e4"/>'),
+  cerah: kecil('<circle cx="16" cy="16" r="6.500" fill="#fbd35f"/><path d="M16 3v3M16 26v3M3 16h3M26 16h3M7 7l2 2M23 23l2 2M25 7l-2 2M9 23l-2 2"/>'),
+  bulan: kecil('<path fill="#fbe49a" d="M20 5a11.500 11.500 0 1 0 7 15A10 10 0 0 1 20 5z"/>'),
+  awan: kecil('<path fill="#dfe9ee" d="M9 25q-6 0-6-5t6-5q1-7 8-7t8 7q5 0 5 5t-6 5z"/>'),
+  cerahAwan: kecil('<circle cx="21" cy="11" r="6" fill="#fbd35f"/><path fill="#fff" d="M9 26q-6 0-6-4.500T9 17q1-6 7-6t7 6q5 0 5 4.500T23 26z"/>'),
+  hujan: kecil('<path fill="#c3d6e0" d="M9 20q-6 0-6-4.500T9 11q1-7 8-7t8 7q5 0 5 4.500T24 20z"/><path stroke="#3f8fc0" stroke-width="2.400" d="M10 24l-1.500 4M16.500 24 15 28M23 24l-1.500 4"/>'),
+  petir: kecil('<path fill="#aebfca" d="M9 19q-6 0-6-4.500T9 10q1-7 8-7t8 7q5 0 5 4.500T24 19z"/><path fill="#fbd35f" d="M17 16l-5 8h4l-2 6 7-9h-4l3-5z"/>'),
   kamera: kecil('<path fill="#8ec9ea" d="M4 10h6l2-4h8l2 4h6v16H4z"/><circle cx="16" cy="17.500" r="5" fill="#fff6e4"/>'),
 };

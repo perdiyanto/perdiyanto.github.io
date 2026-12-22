@@ -1,12 +1,18 @@
 package io.github.perdiyanto.warung;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -21,7 +27,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Menampilkan aplikasi web dari folder assets/warung. Internet hanya untuk sinkronisasi. */
+/** Menampilkan aplikasi web dari folder assets/warung. Internet hanya untuk sinkronisasi dan cuaca. */
 public class MainActivity extends Activity {
     // Alamat tetap: localStorage terikat pada alamat ini, jadi jangan diubah
     // karena data pengguna akan tampak hilang.
@@ -29,10 +35,15 @@ public class MainActivity extends Activity {
     private static final String AWAL = "https://" + HOST + "/warung/index.html";
     private static final int PILIH_FILE = 1;
     private static final int SIMPAN_FILE = 2;
+    private static final int IZIN_LOKASI = 3;
+    private static final int IZIN_NOTIFIKASI = 4;
+    private static final String NOTIFIKASI = "android.permission.POST_NOTIFICATIONS"; // Android 13+
 
     private WebView web;
     private ValueCallback<Uri[]> hasilFile;
     private String isiCadangan;
+    private GeolocationPermissions.Callback tungguLokasi;
+    private String asalLokasi;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -60,6 +71,17 @@ public class MainActivity extends Activity {
         });
         web.setWebChromeClient(new WebChromeClient() {
             @Override
+            public void onGeolocationPermissionsShowPrompt(String asal, GeolocationPermissions.Callback cb) {
+                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                    cb.invoke(asal, true, false);
+                    return;
+                }
+                tungguLokasi = cb;
+                asalLokasi = asal;
+                requestPermissions(new String[] {Manifest.permission.ACCESS_COARSE_LOCATION}, IZIN_LOKASI);
+            }
+
+            @Override
             public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
                 if (hasilFile != null) hasilFile.onReceiveValue(null);
                 hasilFile = cb;
@@ -86,8 +108,8 @@ public class MainActivity extends Activity {
     private WebResourceResponse ambil(Uri u) {
         String path = u.getPath();
         String host = u.getHost();
-        // Hanya layanan Google untuk sinkronisasi yang boleh lewat jaringan (null = teruskan).
-        if ("https".equals(u.getScheme()) && host != null && host.endsWith(".googleapis.com")) return null;
+        // Hanya layanan Google untuk sinkronisasi dan data cuaca yang boleh lewat jaringan (null = teruskan).
+        if ("https".equals(u.getScheme()) && host != null && (host.endsWith(".googleapis.com") || host.equals("api.met.no"))) return null;
         if (HOST.equals(u.getHost()) && path != null && path.startsWith("/warung/")) {
             try {
                 return new WebResourceResponse(jenis(path), "utf-8", getAssets().open(path.substring(1)));
@@ -145,6 +167,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    @Override
+    public void onRequestPermissionsResult(int kode, String[] izin, int[] hasil) {
+        if (kode == IZIN_LOKASI && tungguLokasi != null) {
+            tungguLokasi.invoke(asalLokasi, hasil.length > 0 && hasil[0] == PackageManager.PERMISSION_GRANTED, false);
+            tungguLokasi = null;
+        }
+    }
+
     /** Tombol kembali menutup dialog atau keranjang dulu, baru keluar aplikasi. */
     @Override
     public void onBackPressed() {
@@ -164,6 +194,27 @@ public class MainActivity extends Activity {
 
     /** Dipanggil dari app.js. Hanya halaman dari assets yang pernah dimuat di sini. */
     private class Jembatan {
+        /** Daftar pengingat aktif: [{id, jam, judul, isi}]. Izin notifikasi diminta sekali, atau saat pengguna menyimpan. */
+        @JavascriptInterface
+        public void aturPengingat(final String json, final boolean mintaIzin) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    Pengingat.simpan(MainActivity.this, json);
+                    if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(NOTIFIKASI) == PackageManager.PERMISSION_GRANTED) return;
+                    SharedPreferences sp = getSharedPreferences(Pengingat.SIMPANAN, MODE_PRIVATE);
+                    if (!mintaIzin && sp.getBoolean("sudahTanya", false)) return;
+                    sp.edit().putBoolean("sudahTanya", true).apply();
+                    requestPermissions(new String[] {NOTIFIKASI}, IZIN_NOTIFIKASI);
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public boolean izinNotifikasi() {
+            return ((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled();
+        }
+
         @JavascriptInterface
         public void simpan(final String nama, final String isi) {
             runOnUiThread(new Runnable() {
