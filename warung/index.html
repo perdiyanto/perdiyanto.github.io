@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Aplikasi Warung</title>
+<meta name="description" content="Kasir, stok, kasbon, dan laporan untuk warung. Bisa dipakai tanpa internet.">
+<meta name="theme-color" content="#1b4b9b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="kepala">
+  <h1 id="namaToko">Warung</h1>
+  <button class="btn-kepala" data-act="pengaturan">Pengaturan</button>
+</header>
+
+<nav class="menu" aria-label="Menu utama">
+  <button data-act="tab" data-tab="kasir">Kasir</button>
+  <button data-act="tab" data-tab="barang">Barang</button>
+  <button data-act="tab" data-tab="kasbon">Kasbon</button>
+  <button data-act="tab" data-tab="laporan">Laporan</button>
+</nav>
+
+<main>
+  <section id="tab-kasir" class="kasir">
+    <div class="pilih">
+      <input id="cariKasir" type="search" placeholder="Cari barang atau scan barcode" aria-label="Cari barang atau scan barcode" autocomplete="off">
+      <div id="kategori" class="chips"></div>
+      <div id="rak" class="rak"></div>
+    </div>
+    <aside id="keranjang" class="keranjang" aria-label="Keranjang"></aside>
+    <button id="barKeranjang" class="bar-keranjang" data-act="buka-keranjang" hidden></button>
+  </section>
+
+  <section id="tab-barang" hidden>
+    <div class="alat">
+      <input id="cariBarang" type="search" placeholder="Cari barang" aria-label="Cari barang" autocomplete="off">
+      <button class="utama" data-act="barang-baru">Tambah barang</button>
+    </div>
+    <div id="daftarBarang"></div>
+  </section>
+
+  <section id="tab-kasbon" hidden>
+    <div id="daftarKasbon"></div>
+  </section>
+
+  <section id="tab-laporan" hidden>
+    <div id="isiLaporan"></div>
+  </section>
+</main>
+
+<dialog id="dlg" aria-labelledby="dlgJudul"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="filePulihkan" type="file" accept="application/json,.json" hidden>
+<script src="app.js"></script>
+</body>
+</html>
