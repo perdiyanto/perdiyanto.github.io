@@ -65,7 +65,7 @@ function rapikan(d) {
       paket: larik(b.paket).map(p => ({ id: s(p.id), nama: s(p.nama), isi: n(p.isi) || 1, harga: n(p.harga) })) })),
     trx: d.trx.map(t => ({
       id: s(t.id), waktu: n(t.waktu), total: n(t.total), bayar: n(t.bayar), metode: METODE[t.metode] ? t.metode : 'tunai',
-      pelangganId: s(t.pelangganId), batal: !!t.batal, waktuBatal: n(t.waktuBatal),
+      pelangganId: s(t.pelangganId), batal: !!t.batal, waktuBatal: n(t.waktuBatal), oleh: s(t.oleh),
       items: larik(t.items).map(i => ({ id: s(i.id), nama: s(i.nama), satuan: s(i.satuan), jual: n(i.jual), beli: n(i.beli), qty: n(i.qty), isi: n(i.isi) || 1, dasar: s(i.dasar) || s(i.satuan) })),
     })),
     pelanggan: d.pelanggan.map(p => ({ id: s(p.id), nama: s(p.nama), hp: s(p.hp) })),
@@ -97,6 +97,12 @@ function ubah(fn) {
   const lama = sebelumUbah();
   try {
     fn(data);
+    if (lama && adalahKasir() && !bolehKasir(lama)) {
+      data = muat();
+      gambar();
+      toast(HANYA_PEMILIK);
+      return false;
+    }
   } catch (e) {
     // Misalnya catatannya baru saja dihapus dari perangkat lain.
     console.error(e);
@@ -223,6 +229,7 @@ function gambar() {
     const b = cariId(data.barang, id);
     if (!b || (pid && !cariId(satuanLain(b), pid))) keranjang.delete(key);
   }
+  document.body.classList.toggle('mode-kasir', adalahKasir());
   $('#namaToko').textContent = data.toko.nama;
   document.title = data.toko.nama;
   document.querySelectorAll('.menu button').forEach(b => {
@@ -329,15 +336,15 @@ function gambarLaporan() {
   $('#isiLaporan').innerHTML = `<div class="chips">${[[0, 'Hari ini'], [6, '7 hari'], [29, '30 hari']].map(([n, l]) =>
       `<button data-act="rentang" data-id="${n}" aria-pressed="${n === rentang}">${l}</button>`).join('')}</div>
     <div class="ringkas"><div class="redup">Penjualan dari ${sah.length} transaksi</div><div class="besar">${rp(omzet)}</div>
-      <dl><div><dt>Laba kotor</dt><dd>${rp(laba)}</dd></div>
+      ${adalahKasir() ? '' : `<dl><div><dt>Laba kotor</dt><dd>${rp(laba)}</dd></div>
       <div><dt>Biaya usaha</dt><dd>${rp(-keluar.biaya)}</dd></div>
-      <div class="jumlah"><dt>Untung bersih</dt><dd class="${bersih < 0 ? 'merah' : 'hijau'}">${rp(bersih)}</dd></div></dl>
+      <div class="jumlah"><dt>Untung bersih</dt><dd class="${bersih < 0 ? 'merah' : 'hijau'}">${rp(bersih)}</dd></div></dl>`}
       <h3 class="sub">Cara bayar</h3><dl>
       ${Object.keys(per).map(m => `<div><dt>${METODE[m]}</dt><dd>${rp(per[m])}</dd></div>`).join('')}
       <div><dt>Pembayaran kasbon diterima</dt><dd>${rp(bayarBon)}</dd></div></dl>
-      ${keluar.stok || keluar.pribadi ? `<h3 class="sub">Uang keluar lainnya</h3><dl><div><dt>Belanja stok</dt><dd>${rp(keluar.stok)}</dd></div><div><dt>Diambil pribadi</dt><dd>${rp(keluar.pribadi)}</dd></div></dl>
+      ${!adalahKasir() && (keluar.stok || keluar.pribadi) ? `<h3 class="sub">Uang keluar lainnya</h3><dl><div><dt>Belanja stok</dt><dd>${rp(keluar.stok)}</dd></div><div><dt>Diambil pribadi</dt><dd>${rp(keluar.pribadi)}</dd></div></dl>
       <p class="kecil redup">Belanja stok tidak mengurangi untung di sini, karena modal barang dihitung saat barangnya terjual.</p>` : ''}
-      ${tanpaModal ? '<p class="kecil redup">Laba belum menghitung barang yang harga belinya kosong.</p>' : ''}</div>
+      ${tanpaModal && !adalahKasir() ? '<p class="kecil redup">Laba belum menghitung barang yang harga belinya kosong.</p>' : ''}</div>
     <div class="dua"><div><h2>Paling laku</h2>${terlaris.length ? `<ul class="daftar">${terlaris.map(l =>
       `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(l.id, l.nama)}</span><div><b>${esc(l.nama)}</b><div class="kecil redup">${esc(cariId(data.barang, l.id) ? teksJumlah(cariId(data.barang, l.id), l.qty) : `${angka(l.qty)} ${l.satuan}`)}</div></div></div><span>${rp(l.nilai)}</span></li>`).join('')}</ul>`
       : `<div class="kosong">${kucing()}<p>Belum ada penjualan.</p></div>`}
@@ -345,7 +352,7 @@ function gambarLaporan() {
         `<li class="baris"><div><b>${h}</b><div class="kecil redup">${v.n} transaksi</div></div><span>${rp(v.total)}</span></li>`).join('')}</ul>` : ''}</div>
     <div><h2>Transaksi</h2>${semua.length ? `<ul class="daftar">${semua.slice(0, BATAS).map(t => `<li><button class="polos baris" data-act="struk" data-id="${esc(t.id)}">
       <div><b>${t.items.map(i => esc(i.nama)).slice(0, 2).join(', ')}${t.items.length > 2 ? ` +${t.items.length - 2} lagi` : ''}</b>
-      <div class="kecil redup">${rentang ? tgl(t.waktu) + ', ' : ''}${jam(t.waktu)} · ${METODE[t.metode]}</div></div>
+      <div class="kecil redup">${rentang ? tgl(t.waktu) + ', ' : ''}${jam(t.waktu)} · ${METODE[t.metode]}${t.oleh ? ' · ' + esc(t.oleh) : ''}</div></div>
       <span>${t.batal ? '<span class="merah">Dibatalkan</span>' : rp(t.total)}</span></button></li>`).join('')}</ul>
       ${semua.length > BATAS ? `<p class="kecil redup">Menampilkan ${BATAS} transaksi terbaru dari ${semua.length}.</p>` : ''}`
       : '<div class="kosong">Belum ada transaksi.</div>'}</div></div>`;
@@ -635,7 +642,8 @@ const aksi = {
       d.bon = d.bon.filter(b => b.trxId !== id);
     })) { tutup(); toast('Transaksi dibatalkan'); }
   },
-  pengaturan: () => { buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
+  pengaturan: () => { if (adalahKasir()) { buka(`<h2 id="dlgJudul">Pengaturan</h2>${htmlSinkron()}<div class="tombol"><button data-act="tutup">Tutup</button></div>`); return gambarStatus(); }
+    buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
     <label class="penuh">Nama warung<input name="nama" value="${esc(data.toko.nama)}" autocomplete="off"></label>
     <label class="penuh">Alamat di struk<input name="alamat" value="${esc(data.toko.alamat)}" autocomplete="off"></label></div>
     <p class="galat" role="alert"></p><button class="utama lebar">Simpan</button></form>
@@ -656,7 +664,9 @@ const aksi = {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]');
-  if (el) aksi[el.dataset.act]?.(el);
+  if (!el) return;
+  if (KHUSUS_PEMILIK.has(el.dataset.act) && adalahKasir()) return toast(HANYA_PEMILIK);
+  aksi[el.dataset.act]?.(el);
 });
 
 /* ---------- Kiriman formulir ---------- */
@@ -719,7 +729,7 @@ const kirim = {
         pid = baru.id;
       }
     }
-    const t = { id: uid(), waktu: Date.now(), total, bayar, metode, pelangganId: pid, batal: false, waktuBatal: 0,
+    const t = { id: uid(), waktu: Date.now(), total, bayar, metode, pelangganId: pid, batal: false, waktuBatal: 0, oleh: adalahKasir() ? bacaS().nama : '',
       items: isiKeranjang().map(({ b, q, harga, isi, satuan }) => ({ id: b.id, nama: b.nama, satuan, jual: harga, beli: b.beli * isi, qty: q, isi, dasar: b.satuan })) };
     const ok = ubah(d => {
       if (baru) d.pelanggan.push(baru);
@@ -842,7 +852,7 @@ $('#cariKasir').addEventListener('keydown', e => {
   if (!kode) return;
   const b = data.barang.find(x => x.barcode === kode);
   if (b) { e.target.value = ''; masukkan(b.id); }
-  else if (/^\d{8,14}$/.test(kode)) { e.target.value = ''; gambarKasir(); dlgBarang(null, kode); }
+  else if (/^\d{8,14}$/.test(kode)) { e.target.value = ''; gambarKasir(); if (adalahKasir()) toast('Barang dengan barcode ini belum terdaftar.'); else dlgBarang(null, kode); }
 });
 $('#fileFoto').addEventListener('change', async e => {
   const file = e.target.files[0];

@@ -46,6 +46,7 @@ input, select {
 }
 .papan { min-width: 0; }
 .status-sinkron { min-height: 30px; margin-top: 12px; padding: 2px 12px; font-size: 13px; background: #fffdf6ee; box-shadow: none; }
+.mode-kasir :is([data-act="barang-baru"], [data-act="barang-ubah"], [data-act="stok"], [data-act="contoh"], [data-act="trx-batal"], [data-act="keluar-hapus"], [data-act="cadangkan"], [data-act="pulihkan"]) { display: none !important; }
 .status-sinkron.awas { background: var(--kuning); }
 .btn-kepala { flex: none; font-size: 14px; }
 

@@ -1,9 +1,38 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Setiap akun hanya bisa membuka datanya sendiri. Selain itu tertutup.
+    function masuk() { return request.auth != null; }
+    function anggotaSaya() { return /databases/$(database)/documents/anggota/$(request.auth.token.email); }
+    function pemilik(uid) { return masuk() && request.auth.uid == uid; }
+    function kasir(uid) {
+      return masuk() && exists(anggotaSaya()) && get(anggotaSaya()).data.warung == uid && get(anggotaSaya()).data.peran == 'kasir';
+    }
+    function berubah() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
     match /warung/{uid}/data/{dokumen} {
-      allow read, write: if request.auth != null && request.auth.uid == uid;
+      allow read: if pemilik(uid) || kasir(uid);
+      allow write: if pemilik(uid);
+
+      // Kasir: catatan baru saja. Kiriman ulang yang isinya sama tetap diterima.
+      allow create: if kasir(uid) && dokumen.matches('(trx|bon|keluar|pelanggan|kasir)_.*') && request.resource.data.h == false;
+      allow update: if kasir(uid) && (
+        berubah().hasOnly(['ubah'])
+        || (dokumen.matches('(pelanggan|kasir)_.*') && request.resource.data.h == false)
+        // Barang: hanya angka stok perangkatnya sendiri, dan hanya boleh turun (penjualan).
+        || (dokumen.matches('barang_.*') && berubah().hasOnly(['st', 'dev', 'ubah'])
+            && request.resource.data.st.diff(resource.data.st).affectedKeys().hasOnly([request.resource.data.dev])
+            && request.resource.data.st[request.resource.data.dev] <= resource.data.st.get(request.resource.data.dev, 0))
+      );
+    }
+
+    // Daftar kasir, kuncinya alamat email. Hanya pemilik yang bisa mengatur.
+    match /anggota/{email} {
+      allow get: if masuk() && (request.auth.token.email == email || resource.data.warung == request.auth.uid);
+      allow list, delete: if masuk() && resource.data.warung == request.auth.uid;
+      allow create: if masuk() && request.resource.data.warung == request.auth.uid && request.resource.data.peran == 'kasir'
+        && email != request.auth.token.email && !exists(anggotaSaya());
+      allow update: if masuk() && resource.data.warung == request.auth.uid
+        && request.resource.data.warung == request.auth.uid && request.resource.data.peran == 'kasir';
     }
   }
 }

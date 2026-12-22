@@ -16,13 +16,34 @@ const JENIS_DATA = ['barang', 'trx', 'pelanggan', 'bon', 'keluar', 'kasir'];
 const JEDA = 15000;
 
 const acak = () => 'd' + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
+// uid = akun yang masuk, warung = uid pemilik data. Untuk pemilik keduanya sama.
 function bacaS() {
-  try { return JSON.parse(localStorage.getItem(KUNCI_S)) || null; } catch { return null; }
+  try {
+    const s = JSON.parse(localStorage.getItem(KUNCI_S)) || null;
+    return s?.uid ? { warung: s.uid, peran: 'pemilik', nama: '', ...s } : s;
+  } catch { return null; }
 }
 const tulisS = s => localStorage.setItem(KUNCI_S, JSON.stringify(s));
 let tokenId = '', tokenHabis = 0;
 let galatS = ''; // '', 'offline', 'login', 'izin', 'kuota', 'lain'
 let sedangS = false;
+
+/* ---------- Peran kasir ---------- */
+// Batas yang sama juga dipasang di warung-firebase/firestore.rules. Tetap berlaku setelah keluar,
+// supaya kasir tidak bisa membukanya dengan keluar dari akun.
+const HANYA_PEMILIK = 'Hanya pemilik warung yang bisa melakukan ini.';
+const KHUSUS_PEMILIK = new Set(['barang-baru', 'barang-ubah', 'barang-hapus', 'stok', 'contoh', 'trx-batal', 'keluar-ubah', 'keluar-hapus', 'cadangkan', 'pulihkan']);
+const adalahKasir = () => bacaS()?.peran === 'kasir';
+function bolehKasir(lama) {
+  const baru = potong(data);
+  for (const k of lama.isi.keys()) if (!baru.has(k)) return false;
+  for (const [k, v] of baru) {
+    if (lama.isi.get(k) === v) continue;
+    const j = pisah(k)[0], tambah = !lama.isi.has(k);
+    if (!(['pelanggan', 'kasir'].includes(j) || (tambah && ['trx', 'bon', 'keluar'].includes(j)))) return false;
+  }
+  return data.barang.every(b => b.stok <= lama.stok.get(b.id));
+}
 
 /* ---------- Mencatat perubahan ---------- */
 const kunciToko = 'toko_1';
@@ -121,7 +142,7 @@ async function firestore(jalur, isi) {
 
 /* ---------- Kirim ---------- */
 const pisah = k => { const i = k.indexOf('_'); return [k.slice(0, i), k.slice(i + 1)]; };
-function tulisan(s, uid, dok, bagian) {
+function tulisan(s, dok, bagian) {
   const [j, id] = pisah(dok), f = { j: { stringValue: j }, id: { stringValue: id } }, mask = ['j', 'id'];
   if (bagian.has('isi')) {
     const x = j === 'toko' ? data.toko : j === 'foto' ? foto.get(id) : cariId(data[j], id);
@@ -131,9 +152,10 @@ function tulisan(s, uid, dok, bagian) {
   }
   if (bagian.has('stok')) {
     f.st = { mapValue: { fields: { [s.dev]: { doubleValue: s.st[id]?.[s.dev] || 0 } } } };
-    mask.push(`st.${s.dev}`);
+    f.dev = { stringValue: s.dev };
+    mask.push(`st.${s.dev}`, 'dev');
   }
-  return { update: { name: `${DB}/warung/${uid}/data/${encodeURIComponent(dok)}`, fields: f }, updateMask: { fieldPaths: mask },
+  return { update: { name: `${DB}/warung/${s.warung}/data/${encodeURIComponent(dok)}`, fields: f }, updateMask: { fieldPaths: mask },
     updateTransforms: [{ fieldPath: 'ubah', setToServerValue: 'REQUEST_TIME' }] };
 }
 async function kirimKotor(uid) {
@@ -151,7 +173,7 @@ async function kirimKotor(uid) {
       dikirim[k] = versi;
     }
     if (!dok.size) return;
-    await firestore(`${DB}:commit`, { writes: [...dok].map(([nama, b]) => tulisan(s, uid, nama, b)) });
+    await firestore(`${DB}:commit`, { writes: [...dok].map(([nama, b]) => tulisan(s, nama, b)) });
     const kini = bacaS();
     if (kini?.uid !== uid) return;
     // Yang berubah lagi selama pengiriman tetap kotor.
@@ -164,13 +186,15 @@ async function kirimKotor(uid) {
 const uraiDok = d => {
   const f = d.fields || {}, st = {};
   for (const [k, v] of Object.entries(f.st?.mapValue?.fields || {})) st[k] = Number(v.doubleValue ?? v.integerValue) || 0;
-  return { j: f.j?.stringValue, id: f.id?.stringValue, v: f.v?.stringValue, h: !!f.h?.booleanValue, st };
+  // Jenis dan id diambil dari nama dokumen, karena itulah yang dijaga aturan Firestore.
+  const [j, id] = pisah(decodeURIComponent(d.name.slice(d.name.lastIndexOf('/') + 1)));
+  return { j, id, v: f.v?.stringValue, h: !!f.h?.booleanValue, st };
 };
-async function ambilHalaman(uid, posisi) {
+async function ambilHalaman(warung, posisi) {
   const q = { from: [{ collectionId: 'data' }], orderBy: [{ field: { fieldPath: 'ubah' } }, { field: { fieldPath: '__name__' } }], limit: 300 };
   if (posisi.nama) q.startAt = { values: [{ timestampValue: posisi.t }, { referenceValue: posisi.nama }], before: false };
   else if (posisi.t) q.startAt = { values: [{ timestampValue: posisi.t }], before: true };
-  const r = await firestore(`${DB}/warung/${uid}:runQuery`, { structuredQuery: q });
+  const r = await firestore(`${DB}/warung/${warung}:runQuery`, { structuredQuery: q });
   const dok = r.filter(x => x.document).map(x => x.document), akhir = dok.at(-1);
   // Mundur 30 detik dari waktu server, supaya kiriman yang terlambat masuk tidak terlewat.
   const baca = new Date(Date.parse(r.at(-1).readTime) - 30000).toISOString();
@@ -214,7 +238,7 @@ async function tarik(uid) {
   for (;;) {
     const p = bacaS();
     if (p?.uid !== uid) return;
-    const h = await ambilHalaman(uid, p.posisi);
+    const h = await ambilHalaman(p.warung, p.posisi);
     await terapkanFoto(h.dok, bacaS() || p);
     // Mulai sini tanpa await: baca, gabung, dan simpan dalam satu langkah.
     const s = bacaS();
@@ -273,7 +297,7 @@ function statusS() {
   if (!s?.uid) return null;
   if (!s.segar || galatS === 'login') return ['Perlu masuk lagi', 'awas'];
   const n = Object.keys(s.kotor).length;
-  if (galatS === 'izin') return ['Aturan Firebase belum dipasang', 'awas'];
+  if (galatS === 'izin') return [s.peran === 'kasir' ? 'Akses dicabut pemilik' : 'Aturan Firebase belum dipasang', 'awas'];
   if (galatS === 'kuota') return ['Kuota gratis hari ini habis', 'awas'];
   if (galatS === 'offline' || !navigator.onLine) return [n ? `Offline, ${n} belum terkirim` : 'Offline', 'awas'];
   if (galatS) return ['Sinkron gagal, dicoba lagi', 'awas'];
@@ -290,8 +314,8 @@ function gambarStatus() {
 /* ---------- Masuk dan keluar ---------- */
 const htmlSinkron = () => {
   const s = bacaS(), masuk = s?.uid && s.segar;
-  return `<h3 class="sub">Sinkron online</h3>${masuk ? `<p class="kecil"><b>${esc(s.email)}</b><br><span id="rincianSinkron" class="redup"></span></p>
-    <div class="tombol"><button data-act="sinkron-sekarang">Sinkronkan sekarang</button><button data-act="keluar-akun">Keluar</button></div>`
+  return `<h3 class="sub">Sinkron online</h3>${masuk ? `<p class="kecil"><b>${esc(s.email)}</b>${s.peran === 'kasir' ? ` (kasir: ${esc(s.nama)})` : ' (pemilik)'}<br><span id="rincianSinkron" class="redup"></span></p>
+    <div class="tombol">${s.peran === 'pemilik' ? '<button data-act="atur-kasir">Akun kasir</button>' : ''}<button data-act="sinkron-sekarang">Sinkronkan sekarang</button><button data-act="keluar-akun">Keluar</button></div>`
     : `<p class="kecil redup">Masuk dengan akun yang sama di semua perangkat, supaya datanya sama dan tidak hilang kalau HP rusak.</p><div class="tombol"><button class="utama" data-act="masuk-akun">Masuk akun</button></div>`}`;
 };
 function dlgMasuk() {
@@ -301,13 +325,47 @@ function dlgMasuk() {
     <p class="kecil redup">Pakai akun yang dibuat di Firebase, menu Authentication, bagian Users.</p>
     <p class="galat" role="alert"></p><div class="tombol">${tombolBatal}<button class="utama">Masuk</button></div></form>`);
 }
+// Email yang didaftarkan pemilik sebagai kasir masuk ke warung pemilik itu; selain itu pemilik warungnya sendiri.
+const alamatAnggota = email => `${DB}/anggota/${email.toLowerCase()}`;
+async function cariPeran(uid, email) {
+  const [r] = await firestore(`${DB}:batchGet`, { documents: [alamatAnggota(email)] });
+  const f = r.found?.fields;
+  return f ? { warung: f.warung.stringValue, peran: 'kasir', nama: f.nama?.stringValue || email } : { warung: uid, peran: 'pemilik', nama: '' };
+}
+async function dlgKasir(pesan = '') {
+  buka(`<h2 id="dlgJudul">Akun kasir</h2><p class="kecil redup">Kasir bisa berjualan, mencatat kasbon dan pengeluaran, serta buka dan tutup kasir. Kasir tidak bisa mengubah barang, stok, atau harga, membatalkan transaksi, dan melihat laba.</p><br>
+    <div id="daftarKasir" class="redup">Memuat...</div>
+    <h3 class="sub">Tambah kasir</h3><p class="kecil redup">Buat dulu akunnya di Firebase: Authentication, Users, Add user. Lalu tulis email yang sama di sini.</p><br>
+    <form data-form="kasirBaru" novalidate><div class="isian"><label class="penuh">Nama kasir<input name="nama" autocomplete="off"></label><label class="penuh">Email<input name="email" type="email" autocomplete="off"></label></div>
+    <p class="galat" role="alert"></p><div class="tombol"><button type="button" data-act="tutup">Tutup</button><button class="utama">Tambah kasir</button></div></form>`);
+  if (pesan) toast(pesan);
+  let isi;
+  try {
+    const r = await firestore(`${DB}:runQuery`, { structuredQuery: { from: [{ collectionId: 'anggota' }], where: { fieldFilter: { field: { fieldPath: 'warung' }, op: 'EQUAL', value: { stringValue: bacaS().uid } } } } });
+    const k = r.filter(x => x.document).map(x => ({ email: x.document.name.slice(x.document.name.lastIndexOf('/') + 1), nama: x.document.fields.nama?.stringValue }));
+    isi = k.length ? `<ul class="daftar">${k.map(x => `<li class="baris"><div><b>${esc(x.nama)}</b><div class="kecil redup">${esc(x.email)}</div></div><button class="bahaya" data-act="kasir-hapus" data-id="${esc(x.email)}">Cabut</button></li>`).join('')}</ul>` : 'Belum ada kasir.';
+  } catch (e) { isi = esc(galatKasir(e)); }
+  if ($('#daftarKasir')) $('#daftarKasir').innerHTML = isi;
+}
+const galatKasir = e => e.jenis === 'izin' ? 'Ditolak Firebase. Pasang dulu aturan Firestore yang terbaru.' : e.jenis === 'offline' ? 'Tidak ada internet.' : 'Gagal. Coba lagi.';
+
 let calon = null; // login pertama yang menunggu pilihan pengguna
 const adaIsi = () => JENIS_DATA.some(j => data[j].length);
 async function mulaiAkun(akun, email) {
   simpanToken(akun.idToken, akun.expiresIn);
   const lama = bacaS();
-  if (lama?.uid === akun.localId) { // akun yang sama: lanjutkan, perubahan selama keluar ikut terkirim
-    tulisS({ ...lama, segar: akun.refreshToken, email });
+  let p;
+  try { p = await cariPeran(akun.localId, email); } catch (e) {
+    tokenId = '';
+    throw new Error(e.jenis === 'izin' ? 'Login berhasil, tetapi aturan Firestore terbaru belum dipasang.' : 'Data online belum bisa dibaca. Periksa internet lalu coba lagi.');
+  }
+  if (lama?.warung === p.warung) { // warung yang sama: lanjutkan, perubahan selama keluar ikut terkirim
+    if (p.peran === 'kasir' && lama.peran !== 'kasir' && Object.keys(lama.kotor).length) {
+      tokenId = '';
+      throw new Error('Masih ada perubahan pemilik yang belum terkirim. Masuk sebagai pemilik dulu sampai Tersinkron.');
+    }
+    tulisS({ ...lama, ...p, uid: akun.localId, segar: akun.refreshToken, email });
+    gambar();
     galatS = '';
     tutup();
     toast('Berhasil masuk');
@@ -318,14 +376,19 @@ async function mulaiAkun(akun, email) {
   const lamaS = localStorage.getItem(KUNCI_S);
   try {
     // ambilToken memakai token yang baru disimpan, jadi keadaan lama belum perlu diganti.
-    do { h = await ambilHalaman(akun.localId, posisi); daftar.push(...h.dok); posisi = h.posisi; } while (h.penuh);
+    do { h = await ambilHalaman(p.warung, posisi); daftar.push(...h.dok); posisi = h.posisi; } while (h.penuh);
   } catch (e) {
     tokenId = '';
     if (localStorage.getItem(KUNCI_S) !== lamaS && lamaS) localStorage.setItem(KUNCI_S, lamaS);
     throw new Error(e.jenis === 'izin' ? 'Login berhasil, tetapi aturan Firestore belum dipasang. Pasang dulu aturannya di Firebase.' : 'Data online belum bisa dibaca. Periksa internet lalu coba lagi.');
   }
-  calon = { daftar, s: { uid: akun.localId, segar: akun.refreshToken, email, dev: acak(), kotor: {}, st: {}, posisi: { t: h.baca }, terakhir: Date.now() } };
+  calon = { daftar, s: { ...p, uid: akun.localId, segar: akun.refreshToken, email, dev: acak(), kotor: {}, st: {}, posisi: { t: h.baca }, terakhir: Date.now() } };
   const hidup = daftar.filter(x => JENIS_DATA.includes(x.j) && !x.h);
+  if (p.peran === 'kasir') {
+    if (!adaIsi()) return pasangAkun('ganti');
+    return buka(`<h2 id="dlgJudul">Masuk sebagai kasir</h2><p>Data di perangkat ini (${data.barang.length} barang, ${data.trx.length} transaksi) akan <b>diganti</b> dengan data warung.</p>
+      <div class="tombol"><button data-act="cadangkan">Unduh cadangan dulu</button><button data-act="tutup">Batal</button><button class="utama" data-act="akun-ganti">Lanjutkan</button></div>`);
+  }
   if (!hidup.length || !adaIsi()) return pasangAkun(hidup.length ? 'ganti' : 'gabung');
   const n = j => hidup.filter(x => x.j === j).length;
   buka(`<h2 id="dlgJudul">Data mana yang dipakai?</h2><p>Akun ini sudah punya data online: <b>${n('barang')} barang dan ${n('trx')} transaksi</b>.<br>
@@ -376,6 +439,11 @@ function keluarAkun() {
 function mulaiSinkron() {
   Object.assign(aksi, {
     'masuk-akun': dlgMasuk,
+    'atur-kasir': () => dlgKasir(),
+    'kasir-hapus': async el => {
+      if (!confirm(`Cabut akses ${el.dataset.id}?`)) return;
+      try { await firestore(`${DB}:commit`, { writes: [{ delete: alamatAnggota(el.dataset.id) }] }); dlgKasir('Akses kasir dicabut'); } catch (e) { galat(galatKasir(e)); }
+    },
     'keluar-akun': keluarAkun,
     'sinkron-sekarang': () => sinkron(),
     'akun-ganti': () => pasangAkun('ganti'),
@@ -391,6 +459,19 @@ function mulaiSinkron() {
       await fotoSiap;
       await mulaiAkun(await masukAkun(email, sandi), email);
     } catch (e) { galat(e.message); } finally { sibuk = false; }
+  };
+  kirim.kasirBaru = async f => {
+    if (sibuk) return;
+    const nama = f.nama.value.trim(), email = f.email.value.trim().toLowerCase();
+    if (!nama) return galat('Isi nama kasir.');
+    if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)) return galat('Emailnya belum benar.');
+    if (email === bacaS().email.toLowerCase()) return galat('Ini email Anda sendiri. Pakai email lain untuk kasir.');
+    sibuk = true;
+    try {
+      const teks = x => ({ stringValue: x });
+      await firestore(`${DB}:commit`, { writes: [{ update: { name: alamatAnggota(email), fields: { warung: teks(bacaS().uid), peran: teks('kasir'), nama: teks(nama) } } }] });
+      dlgKasir('Kasir ditambahkan');
+    } catch (e) { galat(galatKasir(e)); } finally { sibuk = false; }
   };
   document.addEventListener('focusout', () => setTimeout(() => {
     if (tundaGambar && !document.activeElement?.dataset?.qty) { tundaGambar = false; gambar(); }
