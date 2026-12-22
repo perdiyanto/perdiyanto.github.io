@@ -1,5 +1,5 @@
 // Naikkan angka versi setiap kali file aplikasi berubah, supaya pengguna mendapat versi baru.
-const CACHE = 'warung-v4';
+const CACHE = 'warung-v5';
 const FILES = ['./', 'index.html', 'style.css', 'ikon.js', 'app.js', 'pemandangan.webp', 'font/mali.woff2', 'font/nunito.woff2', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

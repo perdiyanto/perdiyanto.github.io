@@ -21,10 +21,12 @@ const GAMBAR = {
   roti: svg(`<path fill="#f0b46c" d="M13 31Q6 28 9 20q4-9 23-9t23 9q3 8-4 11v20q0 4-4 4H17q-4 0-4-4z"/>${wajah(32, 36)}`),
   es: svg(`<path fill="#efb872" d="M20 34h24L32 60z"/><path fill="#f9bfd0" d="M14 34q-3-7 4-10Q18 8 32 8t14 16q7 3 4 10z"/>${wajah(32, 23)}`),
   sayur: svg(`<path fill="#7dbb64" d="M31 18Q26 6 16 9q1 10 15 9zM33 18q3-14 15-12 0 12-15 12z"/><path fill="#f3914f" d="M14 26q18-13 36 0 3 16-18 33Q11 42 14 26z"/>${wajah(32, 32)}`),
+  rokok: svg('<path fill="#fff6e4" d="M20 12h6v14h-6zM29 7h6v19h-6zM38 12h6v14h-6z"/><path fill="#e2b377" stroke="none" d="M21 13h4v4h-4zM30 8h4v4h-4zM39 13h4v4h-4z"/><path fill="#d8543a" d="M14 22h36v34H14z"/><path fill="#fff6e4" d="M14 32h36v12H14z"/>'),
   kotak: svg(`<path fill="#e2b377" d="M9 23h46v31H9z"/><path fill="#f0cd98" d="M9 23l6-11h34l6 11z"/><path d="M32 12v11"/>${wajah(32, 37)}`),
 };
 // Urutan penting: yang lebih khusus lebih dulu.
 const KATA = [
+  [/rokok|\broko\b|sampoerna|djarum|gudang garam|surya|marlboro|magnum|dji sam soe|filter|kretek/, 'rokok'],
   [/krupuk|kerupuk|rempeyek|emping/, 'kerupuk'], [/es krim|es lilin|ice cream/, 'es'], [/telu?r/, 'telur'], [/beras|ketan/, 'beras'], [/gula/, 'gula'], [/tepung|terigu|garam/, 'tepung'],
   [/minyak/, 'minyak'], [/kecap|saus|sambal|cuka/, 'kecap'], [/mie\b|mi\b|indomie|sedap|bihun|sarimi|bakso/, 'mie'], [/kopi|energen|cappu/, 'kopi'], [/susu|yogh?urt|milo/, 'susu'], [/teh|sirup|jus|soda|cola|sprite|fanta/, 'teh'],
   [/deterjen|rinso|daia|pewangi|molto|so klin/, 'deterjen'], [/sabun|sampo|shampo|odol|pasta gigi|sunlight/, 'sabun'], [/air\b|aqua|galon|mineral/, 'air'], [/gas|elpiji|lpg/, 'gas'], [/roti|kue|biskuit|donat|wafer/, 'roti'],

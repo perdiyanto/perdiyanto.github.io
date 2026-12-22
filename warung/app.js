@@ -61,6 +61,7 @@ function rapikan(d) {
     toko: { nama: s(d.toko?.nama) || 'Warung Saya', alamat: s(d.toko?.alamat) },
     barang: d.barang.map(b => ({ id: s(b.id), nama: s(b.nama), kategori: s(b.kategori), satuan: s(b.satuan) || 'pcs', barcode: s(b.barcode), beli: n(b.beli), jual: n(b.jual), stok: n(b.stok), min: n(b.min),
       grosirMin: n(b.grosirMin), grosirHarga: n(b.grosirHarga),
+      ecerNama: s(b.ecerNama), ecerIsi: n(b.ecerIsi), ecerHarga: n(b.ecerHarga),
       paket: larik(b.paket).map(p => ({ id: s(p.id), nama: s(p.nama), isi: n(p.isi) || 1, harga: n(p.harga) })) })),
     trx: d.trx.map(t => ({
       id: s(t.id), waktu: n(t.waktu), total: n(t.total), bayar: n(t.bayar), metode: METODE[t.metode] ? t.metode : 'tunai',
@@ -163,15 +164,29 @@ const gambarBarangHtml = (id, nama) => foto.has(id) ? `<img src="${esc(foto.get(
 const cariId = (daftar, id) => daftar.find(x => x.id === id);
 const saldo = pid => data.bon.reduce((j, b) => (b.pelangganId === pid ? j + b.jumlah : j), 0);
 const isTipis = b => b.stok <= b.min;
+// Satuan selain satuan dasar. "isi" = berapa satuan dasar per unit, jadi batang dari bungkus isi 12 = 1/12.
+const ECER = 'ecer';
+const satuanLain = b => [...(b.ecerIsi > 1 ? [{ id: ECER, nama: b.ecerNama, isi: 1 / b.ecerIsi, harga: b.ecerHarga }] : []), ...b.paket];
+// Stok barang eceran dibulatkan ke eceran utuh, supaya 12 x 1/12 selalu tepat 1.
+const rapiStok = (b, n) => (b.ecerIsi > 1 ? Math.round(n * b.ecerIsi) / b.ecerIsi : bulat(n));
+const pecah = (b, n) => {
+  const t = Math.round(n * b.ecerIsi), utuh = Math.trunc(t / b.ecerIsi);
+  return [utuh, t - utuh * b.ecerIsi];
+};
+function teksJumlah(b, n) {
+  if (!(b.ecerIsi > 1)) return `${angka(n)} ${b.satuan}`;
+  const [utuh, sisa] = pecah(b, Math.abs(n));
+  return (n < 0 ? '-' : '') + ([utuh && `${angka(utuh)} ${b.satuan}`, sisa && `${sisa} ${b.ecerNama}`].filter(Boolean).join(' ') || `0 ${b.satuan}`);
+}
 const isiKeranjang = () => [...keranjang].map(([key, { id, pid, q }]) => {
-  const b = cariId(data.barang, id), p = pid ? cariId(b.paket, pid) : null;
+  const b = cariId(data.barang, id), p = pid ? cariId(satuanLain(b), pid) : null;
   const grosir = !p && b.grosirMin > 0 && b.grosirHarga > 0 && q >= b.grosirMin;
   const harga = p ? p.harga : grosir ? b.grosirHarga : b.jual;
   return { key, b, q, harga, grosir, isi: p ? p.isi : 1, satuan: p ? p.nama : b.satuan, nilai: Math.round(harga * q) };
 });
 const totalKeranjang = () => isiKeranjang().reduce((j, k) => j + k.nilai, 0);
 // Jumlah satu barang di keranjang dalam satuan dasar, gabungan semua satuannya.
-const jumlahDasar = id => bulat(isiKeranjang().reduce((j, k) => (k.b.id === id ? j + k.q * k.isi : j), 0));
+const jumlahDasar = id => rapiStok(cariId(data.barang, id), isiKeranjang().reduce((j, k) => (k.b.id === id ? j + k.q * k.isi : j), 0));
 
 /* Uang di laci sejak kasir dibuka. */
 const kasirBuka = () => data.kasir.find(k => !k.tutup);
@@ -194,7 +209,7 @@ const urutNama = (a, b) => a.nama.localeCompare(b.nama, 'id');
 function gambar() {
   for (const [key, { id, pid }] of keranjang) {
     const b = cariId(data.barang, id);
-    if (!b || (pid && !cariId(b.paket, pid))) keranjang.delete(key);
+    if (!b || (pid && !cariId(satuanLain(b), pid))) keranjang.delete(key);
   }
   $('#namaToko').textContent = data.toko.nama;
   document.title = data.toko.nama;
@@ -223,9 +238,9 @@ function gambarKasir() {
     : daftar.map(b => {
       const n = jumlahDasar(b.id);
       return `<button class="produk ${n ? 'dipilih' : ''}" data-act="tambah" data-id="${esc(b.id)}">
-        <span class="gbr">${gambarBarangHtml(b.id, b.nama)}</span><b>${esc(b.nama)}</b>${n ? `<span class="jml">${angka(n)}</span>` : ''}
-        <span class="kecil redup"><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${angka(b.stok)} ${esc(b.satuan)}</span></span>
-        <span class="harga">${rp(b.jual)}</span>${b.paket.length ? `<span class="kecil redup">${b.paket.map(p => `${esc(p.nama)} ${rp(p.harga)}`).join('<br>')}</span>` : ''}</button>`;
+        <span class="gbr">${gambarBarangHtml(b.id, b.nama)}</span><b>${esc(b.nama)}</b>${n ? `<span class="jml">${b.ecerIsi > 1 ? esc(teksJumlah(b, n)) : angka(n)}</span>` : ''}
+        <span class="kecil redup"><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${esc(teksJumlah(b, b.stok))}</span></span>
+        <span class="harga">${rp(b.jual)}</span>${satuanLain(b).length ? `<span class="kecil redup">${satuanLain(b).map(p => `${esc(p.nama)} ${rp(p.harga)}`).join('<br>')}</span>` : ''}</button>`;
     }).join('');
 
   const total = totalKeranjang();
@@ -235,8 +250,8 @@ function gambarKasir() {
       ${keranjang.size ? '<button data-act="kosongkan">Kosongkan</button>' : ''}<button data-act="tutup-keranjang">Tutup</button></div></div>
     <ul>${keranjang.size ? isiKeranjang().map(({ key, b, q: n, harga, grosir, isi, satuan, nilai }) => {
       return `<li><div class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(b.id, b.nama)}</span><div><b>${esc(b.nama)}</b>
-        <div class="kecil redup">${rp(harga)} per ${esc(satuan)}${isi !== 1 ? ` isi ${angka(isi)}` : ''}</div>${grosir ? '<span class="kecil hijau">Harga grosir</span>' : ''}</div></div><b>${rp(nilai)}</b></div>
-        ${jumlahDasar(b.id) > b.stok ? `<div class="kecil merah">Stok tercatat hanya ${angka(b.stok)} ${esc(b.satuan)}</div>` : ''}
+        <div class="kecil redup">${rp(harga)} per ${esc(satuan)}${isi > 1 ? ` isi ${angka(isi)}` : ''}</div>${grosir ? '<span class="kecil hijau">Harga grosir</span>' : ''}</div></div><b>${rp(nilai)}</b></div>
+        ${jumlahDasar(b.id) > b.stok ? `<div class="kecil merah">Stok tercatat hanya ${esc(teksJumlah(b, b.stok))}</div>` : ''}
         <div class="qty"><button data-act="kurang" data-id="${esc(key)}" aria-label="Kurangi ${esc(b.nama)}">−</button>
         <input inputmode="decimal" data-qty="${esc(key)}" value="${isiJumlah(n)}" aria-label="Jumlah ${esc(b.nama)}">
         <button data-act="plus" data-id="${esc(key)}" aria-label="Tambah ${esc(b.nama)}">+</button></div></li>`;
@@ -259,7 +274,7 @@ function gambarBarang() {
     <div class="chips"><button data-act="filter-stok" data-id="" aria-pressed="${!hanyaTipis}">Semua (${data.barang.length})</button>
     ${nTipis ? `<button data-act="filter-stok" data-id="1" aria-pressed="${hanyaTipis}">Stok menipis (${nTipis})</button>` : ''}</div>
     ${daftar.length ? `<ul class="daftar">${daftar.map(b => `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(b.id, b.nama)}</span><div><b>${esc(b.nama)}</b>
-      <div class="kecil redup">${rp(b.jual)}<br><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${angka(b.stok)} ${esc(b.satuan)}</span></div></div></div>
+      <div class="kecil redup">${rp(b.jual)}<br><span class="${isTipis(b) ? 'tipis' : ''}">Stok ${esc(teksJumlah(b, b.stok))}</span></div></div></div>
       <div class="aksi"><button data-act="stok" data-id="${esc(b.id)}" aria-label="Tambah stok ${esc(b.nama)}">+ Stok</button>
       <button data-act="barang-ubah" data-id="${esc(b.id)}" aria-label="Ubah ${esc(b.nama)}">Ubah</button></div></li>`).join('')}</ul>`
       : '<div class="kosong">Tidak ada barang yang cocok.</div>'}`;
@@ -312,7 +327,7 @@ function gambarLaporan() {
       <p class="kecil redup">Belanja stok tidak mengurangi untung di sini, karena modal barang dihitung saat barangnya terjual.</p>` : ''}
       ${tanpaModal ? '<p class="kecil redup">Laba belum menghitung barang yang harga belinya kosong.</p>' : ''}</div>
     <div class="dua"><div><h2>Paling laku</h2>${terlaris.length ? `<ul class="daftar">${terlaris.map(l =>
-      `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(l.id, l.nama)}</span><div><b>${esc(l.nama)}</b><div class="kecil redup">${angka(l.qty)} ${esc(l.satuan)}</div></div></div><span>${rp(l.nilai)}</span></li>`).join('')}</ul>`
+      `<li class="baris"><div class="brg"><span class="gbr mini">${gambarBarangHtml(l.id, l.nama)}</span><div><b>${esc(l.nama)}</b><div class="kecil redup">${esc(cariId(data.barang, l.id) ? teksJumlah(cariId(data.barang, l.id), l.qty) : `${angka(l.qty)} ${l.satuan}`)}</div></div></div><span>${rp(l.nilai)}</span></li>`).join('')}</ul>`
       : `<div class="kosong">${kucing()}<p>Belum ada penjualan.</p></div>`}
       ${rentang && hari.size ? `<h2>Penjualan per hari</h2><ul class="daftar">${[...hari].map(([h, v]) =>
         `<li class="baris"><div><b>${h}</b><div class="kecil redup">${v.n} transaksi</div></div><span>${rp(v.total)}</span></li>`).join('')}</ul>` : ''}</div>
@@ -372,7 +387,8 @@ const barisPaket = p => `<div class="paket isian" data-id="${esc(p?.id)}"><label
   <button type="button" class="bahaya" data-act="paket-hapus" aria-label="Hapus satuan ini">×</button></div>`;
 function dlgBarang(b, barcode = '') {
   fotoBaru = undefined;
-  const v = b || { nama: '', kategori: '', satuan: 'pcs', barcode, beli: 0, jual: 0, stok: 0, min: 5, grosirMin: 0, grosirHarga: 0, paket: [] };
+  const v = b || { nama: '', kategori: '', satuan: 'pcs', barcode, beli: 0, jual: 0, stok: 0, min: 5, grosirMin: 0, grosirHarga: 0, ecerNama: '', ecerIsi: 0, ecerHarga: 0, paket: [] };
+  const [stokUtuh, stokSisa] = v.ecerIsi > 1 ? pecah(v, v.stok) : [v.stok, 0];
   const kat = [...new Set(data.barang.map(x => x.kategori).filter(Boolean))].sort();
   const satuan = [...new Set(['pcs', 'bungkus', 'botol', 'sachet', 'kg', 'liter', 'tabung', ...data.barang.map(x => x.satuan)])];
   const pilihan = (nama, daftar) => !daftar.length ? '' : `<div class="chips">${daftar.map(x =>
@@ -383,11 +399,18 @@ function dlgBarang(b, barcode = '') {
     <div class="isian"><label class="penuh">Nama barang<input name="nama" value="${esc(v.nama)}" autocomplete="off"></label>
     <label>Harga jual (Rp)<input name="jual" inputmode="numeric" data-uang data-kosong="wajib" autocomplete="off" value="${isiUang(v.jual)}"></label>
     <label>Harga beli (Rp)<input name="beli" inputmode="numeric" data-uang data-kosong autocomplete="off" value="${isiUang(v.beli)}" placeholder="Boleh kosong"></label>
-    <label>Stok<input name="stok" inputmode="decimal" data-kosong="wajib" autocomplete="off" value="${isiJumlah(v.stok)}"></label>
+    <label>Stok<input name="stok" inputmode="decimal" data-kosong="wajib" autocomplete="off" value="${isiJumlah(stokUtuh)}"></label>
     <label>Tandai menipis di<input name="min" inputmode="decimal" data-kosong="wajib" autocomplete="off" value="${isiJumlah(v.min)}"></label>
     <div class="penuh"><label>Satuan<input name="satuan" data-kosong="wajib" value="${esc(v.satuan)}" autocomplete="off"></label>${pilihan('satuan', satuan)}</div>
     <div class="penuh"><label>Kategori<input name="kategori" data-kosong value="${esc(v.kategori)}" placeholder="Boleh kosong" autocomplete="off"></label>${pilihan('kategori', kat)}</div>
     <label class="penuh">Barcode (boleh kosong)<input name="barcode" value="${esc(v.barcode)}" autocomplete="off"></label></div>
+    <details ${v.ecerIsi > 1 ? 'open' : ''}><summary>Jual eceran (misalnya rokok batangan)</summary>
+      <p class="kecil redup">Contoh: satuan barang "bungkus", isi 12, eceran "batang". Setiap 12 batang terjual, stok berkurang 1 bungkus.</p><br>
+      <div class="isian"><label>Isi per satuan<input name="ecerIsi" inputmode="numeric" data-kosong autocomplete="off" value="${v.ecerIsi || ''}" placeholder="12"></label>
+      <label>Nama eceran<input name="ecerNama" data-kosong autocomplete="off" value="${esc(v.ecerNama)}" placeholder="batang"></label>
+      <label>Harga eceran (Rp)<input name="ecerHarga" inputmode="numeric" data-uang data-kosong autocomplete="off" value="${isiUang(v.ecerHarga)}"></label>
+      <label>Sisa eceran sekarang<input name="ecerSisa" inputmode="numeric" data-kosong="wajib" autocomplete="off" value="${stokSisa}"></label></div>
+      <p class="kecil redup">Sisa eceran adalah isi bungkus yang sudah terbuka, di luar stok utuh.</p></details>
     <details ${v.paket.length || v.grosirMin ? 'open' : ''}><summary>Harga grosir dan satuan besar</summary>
       <p class="kecil redup">Grosir: harga per satuan otomatis turun kalau beli banyak.</p>
       <div class="isian"><label>Mulai beli<input name="grosirMin" inputmode="decimal" data-kosong autocomplete="off" value="${v.grosirMin ? isiJumlah(v.grosirMin) : ''}" placeholder="Contoh: 10"></label>
@@ -403,7 +426,7 @@ function dlgBarang(b, barcode = '') {
 function dlgSatuan(b) {
   const pilih = (pid, nama, ket, harga) => `<button data-act="pilih-satuan" data-id="${esc(b.id)}" data-pid="${esc(pid)}"><span><b>${esc(nama)}</b><br><span class="kecil redup">${ket}</span></span><b>${rp(harga)}</b></button>`;
   buka(`<h2 id="dlgJudul">${esc(b.nama)}</h2><div class="pilih-satuan">${pilih('', b.satuan, b.grosirMin && b.grosirHarga ? `Mulai ${angka(b.grosirMin)}: ${rp(b.grosirHarga)}` : 'Satuan biasa', b.jual)}
-    ${b.paket.map(p => pilih(p.id, p.nama, `Isi ${angka(p.isi)} ${esc(b.satuan)}`, p.harga)).join('')}</div><div class="tombol">${tombolBatal}</div>`);
+    ${satuanLain(b).map(p => pilih(p.id, p.nama, p.id === ECER ? `Eceran, 1 ${esc(b.satuan)} isi ${b.ecerIsi}` : `Isi ${angka(p.isi)} ${esc(b.satuan)}`, p.harga)).join('')}</div><div class="tombol">${tombolBatal}</div>`);
 }
 
 function dlgKeluar(k) {
@@ -527,7 +550,7 @@ const aksi = {
   kategori: el => { kategori = el.dataset.id; gambarKasir(); },
   tambah: el => {
     const b = cariId(data.barang, el.dataset.id);
-    if (b.paket.length) dlgSatuan(b); else masukkan(b.id);
+    if (satuanLain(b).length) dlgSatuan(b); else masukkan(b.id);
   },
   'pilih-satuan': el => { tutup(); masukkan(el.dataset.id, el.dataset.pid); },
   plus: el => setQty(el.dataset.id, keranjang.get(el.dataset.id).q + 1),
@@ -564,14 +587,14 @@ const aksi = {
   'filter-stok': el => { hanyaTipis = !!el.dataset.id; gambarBarang(); },
   stok: el => {
     const b = cariId(data.barang, el.dataset.id);
-    buka(`<h2 id="dlgJudul">Tambah stok ${esc(b.nama)}</h2><p class="redup">Stok sekarang ${angka(b.stok)} ${esc(b.satuan)}</p><br>
+    buka(`<h2 id="dlgJudul">Tambah stok ${esc(b.nama)}</h2><p class="redup">Stok sekarang ${esc(teksJumlah(b, b.stok))}</p><br>
       <form data-form="stok" data-id="${esc(b.id)}" novalidate><div class="isian">${b.paket.length ? `<label class="penuh">Satuan<select name="satuanMasuk"><option value="">${esc(b.satuan)}</option>${b.paket.map(p => `<option value="${esc(p.id)}">${esc(p.nama)} isi ${angka(p.isi)}</option>`).join('')}</select></label>` : ''}
       <label>Jumlah masuk<input name="qty" inputmode="decimal" autocomplete="off"></label>
       <label>Harga beli per <span id="perSatuan">${esc(b.satuan)}</span><input name="beli" inputmode="numeric" data-uang data-kosong autocomplete="off" value="${isiUang(b.beli)}"></label></div>
       <p class="galat" role="alert"></p><div class="tombol">${tombolBatal}<button class="utama">Simpan</button></div></form>`);
   },
   contoh: () => {
-    if (ubah(d => { for (const [nama, kat, satuan, beli, jual, stok, min] of CONTOH) d.barang.push({ id: uid(), nama, kategori: kat, satuan, barcode: '', beli, jual, stok, min, grosirMin: 0, grosirHarga: 0, paket: [] }); }))
+    if (ubah(d => { for (const [nama, kat, satuan, beli, jual, stok, min] of CONTOH) d.barang.push({ id: uid(), nama, kategori: kat, satuan, barcode: '', beli, jual, stok, min, grosirMin: 0, grosirHarga: 0, ecerNama: '', ecerIsi: 0, ecerHarga: 0, paket: [] }); }))
       toast('Barang contoh ditambahkan. Sesuaikan harganya di menu Barang.');
   },
   'pelanggan-baru': () => dlgPelangganForm(),
@@ -596,7 +619,7 @@ const aksi = {
       if (t.batal) return;
       t.batal = true;
       t.waktuBatal = Date.now();
-      for (const i of t.items) { const b = cariId(d.barang, i.id); if (b) b.stok = bulat(b.stok + i.qty * i.isi); }
+      for (const i of t.items) { const b = cariId(d.barang, i.id); if (b) b.stok = rapiStok(b, b.stok + i.qty * i.isi); }
       d.bon = d.bon.filter(b => b.trxId !== id);
     })) { tutup(); toast('Transaksi dibatalkan'); }
   },
@@ -631,10 +654,18 @@ const kirim = {
     if (sibuk) return;
     const b = { nama: f.nama.value.trim(), kategori: f.kategori.value.trim(), satuan: f.satuan.value.trim() || 'pcs', barcode: f.barcode.value.trim(),
       beli: bacaUang(f.beli.value), jual: bacaUang(f.jual.value), stok: bacaJumlah(f.stok.value), min: bacaJumlah(f.min.value),
-      grosirMin: bacaJumlah(f.grosirMin.value), grosirHarga: bacaUang(f.grosirHarga.value), paket: [] };
+      grosirMin: bacaJumlah(f.grosirMin.value), grosirHarga: bacaUang(f.grosirHarga.value),
+      ecerNama: f.ecerNama.value.trim() || 'batang', ecerIsi: bacaJumlah(f.ecerIsi.value), ecerHarga: bacaUang(f.ecerHarga.value), paket: [] };
+    const sisa = bacaJumlah(f.ecerSisa.value), isiLama = cariId(data.barang, id)?.ecerIsi;
     if (!b.nama) return galat('Isi nama barang.');
     if (!b.jual) return galat('Isi harga jual.');
     if (Number.isNaN(b.stok) || Number.isNaN(b.min)) return galat('Stok harus berupa angka, misalnya 10 atau 2,5.');
+    if (!b.ecerIsi && !b.ecerHarga) b.ecerNama = '';
+    else if (!Number.isInteger(b.ecerIsi) || b.ecerIsi < 2 || !b.ecerHarga) return galat('Untuk jual eceran, isi jumlah per satuan (misalnya 12) dan harga ecerannya.');
+    if (!Number.isInteger(sisa)) return galat('Sisa eceran harus berupa angka bulat.');
+    if (sisa && !b.ecerIsi && !isiLama) return galat('Sisa eceran hanya untuk barang yang dijual eceran.');
+    if (sisa) b.stok += sisa / (b.ecerIsi || isiLama);
+    b.stok = rapiStok(b, b.stok);
     if (Number.isNaN(b.grosirMin) || !b.grosirMin !== !b.grosirHarga) return galat('Untuk harga grosir, isi jumlah minimal dan harganya.');
     if (b.grosirHarga && b.grosirHarga >= b.jual) return galat('Harga grosir harus lebih murah dari harga jual.');
     for (const el of dlg.querySelectorAll('.paket')) {
@@ -656,7 +687,7 @@ const kirim = {
   stok(f, id) {
     const n = bacaJumlah(f.qty.value);
     if (!(n > 0)) return galat('Isi jumlah barang yang masuk.');
-    if (ubah(d => { const b = cariId(d.barang, id), isi = cariId(b.paket, f.satuanMasuk?.value)?.isi || 1; b.stok = bulat(b.stok + n * isi); b.beli = Math.round(bacaUang(f.beli.value) / isi); })) { tutup(); toast('Stok ditambahkan'); }
+    if (ubah(d => { const b = cariId(d.barang, id), isi = cariId(b.paket, f.satuanMasuk?.value)?.isi || 1; b.stok = rapiStok(b, b.stok + n * isi); b.beli = Math.round(bacaUang(f.beli.value) / isi); })) { tutup(); toast('Stok ditambahkan'); }
   },
   bayar(f) {
     if (!keranjang.size) return tutup();
@@ -679,7 +710,7 @@ const kirim = {
     const ok = ubah(d => {
       if (baru) d.pelanggan.push(baru);
       d.trx.push(t);
-      for (const i of t.items) { const b = cariId(d.barang, i.id); b.stok = bulat(b.stok - i.qty * i.isi); }
+      for (const i of t.items) { const b = cariId(d.barang, i.id); b.stok = rapiStok(b, b.stok - i.qty * i.isi); }
       if (metode === 'kasbon') d.bon.push({ id: uid(), pelangganId: pid, waktu: t.waktu, jumlah: total, trxId: t.id, catatan: [...new Set(t.items.map(i => i.nama))].join(', '), metode: 'tunai' });
     });
     if (!ok) return;
