@@ -296,7 +296,12 @@ function teksStruk(t) {
     `*Total: ${rp(t.total)}*`, t.metode === 'tunai' ? `Tunai ${rp(t.bayar)}, kembalian ${rp(t.bayar - t.total)}` : `Bayar: ${METODE[t.metode]}`,
     t.batal ? 'DIBATALKAN' : 'Terima kasih'].join('\n');
 }
-const kirimWa = (hp, teks) => open(`https://wa.me/${nomorWa(hp)}?text=${encodeURIComponent(teks)}`, '_blank', 'noopener');
+// Tersedia hanya di versi APK (lihat warung-android), karena WebView tidak bisa mengunduh, mencetak, atau membuka tab.
+const android = window.AndroidWarung;
+const kirimWa = (hp, teks) => {
+  const url = `https://wa.me/${nomorWa(hp)}?text=${encodeURIComponent(teks)}`;
+  if (android) android.buka(url); else open(url, '_blank', 'noopener');
+};
 
 function dlgPelanggan(id) {
   const p = cariId(data.pelanggan, id), s = saldo(id);
@@ -374,7 +379,7 @@ const aksi = {
   },
   rentang: el => { rentang = Number(el.dataset.id); gambarLaporan(); },
   struk: el => dlgStruk(el.dataset.id),
-  cetak: () => print(),
+  cetak: () => (android ? android.cetak() : print()),
   'kirim-struk': el => {
     const t = cariId(data.trx, el.dataset.id);
     kirimWa(cariId(data.pelanggan, t.pelangganId)?.hp, teksStruk(t));
@@ -398,9 +403,11 @@ const aksi = {
     <div class="tombol"><button data-act="cadangkan">Unduh cadangan</button><button data-act="pulihkan">Pulihkan cadangan</button><button data-act="tutup">Tutup</button></div>`),
   cadangkan: () => {
     const d = new Date(), dua = n => String(n).padStart(2, '0');
+    const nama = `cadangan-warung-${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}.json`;
+    if (android) return android.simpan(nama, JSON.stringify(data));
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
-    a.download = `cadangan-warung-${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}.json`;
+    a.download = nama;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   },
@@ -529,4 +536,13 @@ $('#filePulihkan').addEventListener('change', async e => {
 });
 
 gambar();
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Tombol kembali di APK. Mengembalikan true jika ada yang ditutup.
+window.kembaliAndroid = () => {
+  const k = $('#keranjang');
+  if (dlg.open) dlg.close();
+  else if (k.classList.contains('buka')) k.classList.remove('buka');
+  else if (tab !== 'kasir') aksi.tab({ dataset: { tab: 'kasir' } });
+  else return false;
+  return true;
+};
+if (!android && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
