@@ -12,7 +12,10 @@
 const FIREBASE = { apiKey: 'AIzaSyD0sEcG62GgkcJp3tWMJVOxYJ7GYo6T4f4', projectId: 'warung-39b22' };
 const DB = `projects/${FIREBASE.projectId}/databases/(default)/documents`;
 const KUNCI_S = 'warung-sinkron';
-const JENIS_DATA = ['barang', 'trx', 'pelanggan', 'bon', 'keluar', 'kasir'];
+const JENIS_DATA = ['barang', 'trx', 'pelanggan', 'bon', 'keluar', 'kasir', 'mutasi'];
+// Naikkan jika JENIS_DATA bertambah: perangkat yang baru diperbarui lalu mengambil ulang semua data,
+// karena versi lamanya melewatkan jenis yang belum dikenal.
+const SKEMA = 2;
 const JEDA = 15000;
 
 const acak = () => 'd' + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
@@ -32,7 +35,7 @@ let sedangS = false;
 // Batas yang sama juga dipasang di warung-firebase/firestore.rules. Tetap berlaku setelah keluar,
 // supaya kasir tidak bisa membukanya dengan keluar dari akun.
 const HANYA_PEMILIK = 'Hanya pemilik warung yang bisa melakukan ini.';
-const KHUSUS_PEMILIK = new Set(['barang-baru', 'barang-ubah', 'barang-hapus', 'stok', 'contoh', 'trx-batal', 'keluar-ubah', 'keluar-hapus', 'cadangkan', 'pulihkan']);
+const KHUSUS_PEMILIK = new Set(['barang-baru', 'barang-ubah', 'barang-hapus', 'stok', 'contoh', 'trx-batal', 'keluar-ubah', 'keluar-hapus', 'cadangkan', 'pulihkan', 'dompet', 'mutasi-hapus']);
 const adalahKasir = () => bacaS()?.peran === 'kasir';
 function bolehKasir(lama) {
   const baru = potong(data);
@@ -382,7 +385,7 @@ async function mulaiAkun(akun, email) {
     if (localStorage.getItem(KUNCI_S) !== lamaS && lamaS) localStorage.setItem(KUNCI_S, lamaS);
     throw new Error(e.jenis === 'izin' ? 'Login berhasil, tetapi aturan Firestore belum dipasang. Pasang dulu aturannya di Firebase.' : 'Data online belum bisa dibaca. Periksa internet lalu coba lagi.');
   }
-  calon = { daftar, s: { ...p, uid: akun.localId, segar: akun.refreshToken, email, dev: acak(), kotor: {}, st: {}, posisi: { t: h.baca }, terakhir: Date.now() } };
+  calon = { daftar, s: { ...p, skema: SKEMA, uid: akun.localId, segar: akun.refreshToken, email, dev: acak(), kotor: {}, st: {}, posisi: { t: h.baca }, terakhir: Date.now() } };
   const hidup = daftar.filter(x => JENIS_DATA.includes(x.j) && !x.h);
   if (p.peran === 'kasir') {
     if (!adaIsi()) return pasangAkun('ganti');
@@ -476,6 +479,8 @@ function mulaiSinkron() {
   document.addEventListener('focusout', () => setTimeout(() => {
     if (tundaGambar && !document.activeElement?.dataset?.qty) { tundaGambar = false; gambar(); }
   }));
+  const s = bacaS();
+  if (s?.uid && s.skema !== SKEMA) tulisS({ ...s, skema: SKEMA, posisi: {} });
   addEventListener('online', sinkron);
   addEventListener('offline', gambarStatus);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) sinkron(); });

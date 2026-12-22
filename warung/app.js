@@ -36,6 +36,9 @@ const JENIS = {
   transport: { nama: 'Transport', biaya: true }, gaji: { nama: 'Gaji', biaya: true }, sewa: { nama: 'Sewa', biaya: true },
   lain: { nama: 'Biaya lainnya', biaya: true }, pribadi: { nama: 'Diambil pribadi' },
 };
+// Asal uang pengeluaran. Laci dan tunai sama-sama uang tunai, tetapi hanya laci yang masuk hitungan tutup kasir.
+const DARI = { laci: 'Laci kasir', tunai: 'Uang tunai di luar laci', rekening: 'Rekening/QRIS' };
+const MUTASI = { awal: 'Saldo awal', tambah: 'Uang masuk', pindah: 'Pindah uang', sesuai: 'Penyesuaian saldo' };
 const METODE = { tunai: 'Tunai', qris: 'QRIS/Transfer', kasbon: 'Kasbon' };
 
 let waktuToast;
@@ -47,7 +50,7 @@ function toast(pesan) {
 
 /* ---------- Data ---------- */
 const KUNCI = 'warung-data';
-const kosong = () => ({ versi: 1, toko: { nama: 'Warung Saya', alamat: '' }, barang: [], trx: [], pelanggan: [], bon: [], keluar: [], kasir: [] });
+const kosong = () => ({ versi: 1, toko: { nama: 'Warung Saya', alamat: '' }, barang: [], trx: [], pelanggan: [], bon: [], keluar: [], kasir: [], mutasi: [] });
 
 // Merapikan data dari penyimpanan atau file cadangan. Melempar galat jika bentuknya salah.
 function rapikan(d) {
@@ -70,8 +73,9 @@ function rapikan(d) {
     })),
     pelanggan: d.pelanggan.map(p => ({ id: s(p.id), nama: s(p.nama), hp: s(p.hp) })),
     bon: d.bon.map(b => ({ id: s(b.id), pelangganId: s(b.pelangganId), waktu: n(b.waktu), jumlah: n(b.jumlah), trxId: s(b.trxId), catatan: s(b.catatan), metode: b.metode === 'qris' ? 'qris' : 'tunai' })),
-    keluar: larik(d.keluar).map(k => ({ id: s(k.id), waktu: n(k.waktu), jumlah: n(k.jumlah), jenis: Object.hasOwn(JENIS, s(k.jenis)) ? s(k.jenis) : 'lain', catatan: s(k.catatan), laci: !!k.laci })),
+    keluar: larik(d.keluar).map(k => ({ id: s(k.id), waktu: n(k.waktu), jumlah: n(k.jumlah), jenis: Object.hasOwn(JENIS, s(k.jenis)) ? s(k.jenis) : 'lain', catatan: s(k.catatan), laci: k.dari ? k.dari === 'laci' : !!k.laci, dari: Object.hasOwn(DARI, s(k.dari)) ? s(k.dari) : k.laci ? 'laci' : 'tunai' })),
     kasir: larik(d.kasir).map(k => ({ id: s(k.id), buka: n(k.buka), modal: n(k.modal), tutup: n(k.tutup), seharusnya: n(k.seharusnya), uang: n(k.uang), catatan: s(k.catatan) })),
+    mutasi: larik(d.mutasi).map(m => ({ id: s(m.id), waktu: n(m.waktu), jenis: Object.hasOwn(MUTASI, s(m.jenis)) ? s(m.jenis) : 'sesuai', tunai: n(m.tunai), rekening: n(m.rekening), laci: !!m.laci, catatan: s(m.catatan) })),
   };
 }
 
@@ -217,9 +221,32 @@ function hitungLaci(k) {
     batal: jml(tunai, t => (t.batal && t.waktuBatal && dalam(t.waktuBatal) ? t.total : 0)),
     kasbon: jml(data.bon, b => (b.jumlah < 0 && b.metode === 'tunai' && dalam(b.waktu) ? -b.jumlah : 0)),
     keluar: jml(data.keluar, x => (x.laci && dalam(x.waktu) ? x.jumlah : 0)),
+    mutasi: jml(data.mutasi, m => (m.laci && dalam(m.waktu) ? m.tunai : 0)),
   };
-  return { ...h, total: k.modal + h.jual - h.batal + h.kasbon - h.keluar };
+  return { ...h, total: k.modal + h.jual - h.batal + h.kasbon - h.keluar + h.mutasi };
 }
+
+/* Dompet: semua uang warung. Tidak disimpan sebagai angka, tetapi dihitung dari catatan sejak saldo awal,
+   jadi selalu cocok dengan catatannya di semua perangkat. */
+const saldoAwal = () => data.mutasi.filter(m => m.jenis === 'awal').sort((a, b) => b.waktu - a.waktu)[0];
+function aliranDompet() {
+  const awal = saldoAwal();
+  if (!awal) return [];
+  const a = [];
+  const catat = (waktu, dompet, n) => { if (waktu >= awal.waktu && n) a.push({ waktu, tunai: dompet === 'rekening' ? 0 : n, rekening: dompet === 'rekening' ? n : 0 }); };
+  const lewat = metode => (metode === 'qris' ? 'rekening' : 'tunai');
+  for (const t of data.trx) {
+    if (t.metode === 'kasbon') continue;
+    if (!t.batal || t.waktuBatal) catat(t.waktu, lewat(t.metode), t.total);
+    if (t.batal && t.waktuBatal) catat(t.waktuBatal, lewat(t.metode), -t.total);
+  }
+  for (const b of data.bon) if (b.jumlah < 0) catat(b.waktu, lewat(b.metode), -b.jumlah);
+  for (const k of data.keluar) catat(k.waktu, k.dari, -k.jumlah);
+  for (const k of data.kasir) if (k.tutup) catat(k.tutup, 'tunai', k.uang - k.seharusnya); // selisih hitungan laci
+  for (const m of data.mutasi) if (m === awal || (m.jenis !== 'awal' && m.waktu >= awal.waktu)) a.push({ waktu: m.waktu, tunai: m.tunai, rekening: m.rekening, awal: m === awal });
+  return a;
+}
+const saldoDompet = (a = aliranDompet()) => a.reduce((j, x) => ({ tunai: j.tunai + x.tunai, rekening: j.rekening + x.rekening }), { tunai: 0, rekening: 0 });
 const cocok = (b, q) => (b.nama + ' ' + b.kategori + ' ' + b.barcode).toLowerCase().includes(q.trim().toLowerCase());
 const urutNama = (a, b) => a.nama.localeCompare(b.nama, 'id');
 
@@ -358,6 +385,37 @@ function gambarLaporan() {
       : '<div class="kosong">Belum ada transaksi.</div>'}</div></div>`;
 }
 
+function htmlDompet() {
+  if (adalahKasir()) return '';
+  if (!saldoAwal()) return `<div class="ringkas dompet"><h2>Dompet warung</h2><p>Lihat total uang warung, tunai dan di rekening. Isi saldo awal sekali saja, lalu jumlahnya berubah sendiri mengikuti penjualan dan pengeluaran.</p>
+    <button class="utama lebar" data-act="dompet" data-id="awal">Isi saldo awal</button></div>`;
+  const a = aliranDompet(), s = saldoDompet(a), hari = a.filter(x => x.waktu >= awalHari() && !x.awal).map(x => x.tunai + x.rekening);
+  const masuk = hari.reduce((j, n) => j + Math.max(0, n), 0), keluar = hari.reduce((j, n) => j + Math.min(0, n), 0);
+  return `<div class="ringkas dompet"><div class="redup">Total uang warung</div><div class="besar ${s.tunai + s.rekening < 0 ? 'merah' : ''}" id="totalDompet">${rp(s.tunai + s.rekening)}</div>
+    <div class="pecahan"><div><span class="kecil">Tunai</span><br><b id="dompetTunai">${rp(s.tunai)}</b></div><div><span class="kecil">Rekening/QRIS</span><br><b id="dompetRekening">${rp(s.rekening)}</b></div></div>
+    <dl><div><dt>Masuk hari ini</dt><dd class="hijau">${rp(masuk)}</dd></div><div><dt>Keluar hari ini</dt><dd class="${keluar ? 'merah' : ''}">${rp(keluar)}</dd></div></dl>
+    <div class="tombol"><button data-act="dompet" data-id="tambah">Tambah uang</button><button data-act="dompet" data-id="pindah">Pindahkan</button><button data-act="dompet" data-id="sesuai">Sesuaikan</button></div></div>`;
+}
+function htmlRiwayatDompet() {
+  if (adalahKasir() || !saldoAwal()) return '';
+  const hari = new Map();
+  let saldo = 0;
+  for (const x of aliranDompet().sort((a, b) => a.waktu - b.waktu)) {
+    const k = inputTgl(x.waktu), h = hari.get(k) || { waktu: x.waktu, masuk: 0, keluar: 0 }, n = x.tunai + x.rekening;
+    saldo += n;
+    if (!x.awal) { if (n > 0) h.masuk += n; else h.keluar -= n; }
+    h.saldo = saldo;
+    hari.set(k, h);
+  }
+  const mutasi = [...data.mutasi].sort((a, b) => b.waktu - a.waktu).slice(0, 30);
+  const ket = m => m.jenis === 'pindah' ? `${m.tunai < 0 ? 'Tunai ke rekening' : 'Rekening ke tunai'} ${rp(Math.abs(m.tunai))}`
+    : [m.tunai && `Tunai ${rp(m.tunai)}`, m.rekening && `Rekening ${rp(m.rekening)}`].filter(Boolean).join(', ') || rp(0);
+  return `<div class="dua"><div><h2>Dompet per hari</h2><ul class="daftar" id="dompetHarian">${[...hari.values()].reverse().slice(0, 31).map(h => `<li class="baris"><div><b>${tgl(h.waktu)}</b>
+      <div class="kecil"><span class="hijau">Masuk ${rp(h.masuk)}</span><br><span class="${h.keluar ? 'merah' : 'redup'}">Keluar ${rp(h.keluar)}</span></div></div><div><span class="kecil redup">Saldo</span><br><b>${rp(h.saldo)}</b></div></li>`).join('')}</ul></div>
+    <div><h2>Catatan dompet</h2><ul class="daftar">${mutasi.map(m => `<li class="baris"><div><b>${MUTASI[m.jenis]}</b><div class="kecil redup">${tgl(m.waktu)} · ${ket(m)}${m.catatan ? '<br>' + esc(m.catatan) : ''}</div></div>
+      ${m.jenis === 'awal' ? '' : `<button class="bahaya" data-act="mutasi-hapus" data-id="${esc(m.id)}">Hapus</button>`}</li>`).join('')}</ul></div></div>`;
+}
+
 function gambarUang() {
   const k = kasirBuka(), h = k && hitungLaci(k);
   const bulanIni = new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime();
@@ -366,9 +424,9 @@ function gambarUang() {
   const daftar = [...data.keluar].sort((a, b) => b.waktu - a.waktu);
   const riwayat = data.kasir.filter(x => x.tutup).sort((a, b) => b.tutup - a.tutup).slice(0, BATAS);
   const br = (l, n) => `<div><dt>${l}</dt><dd>${rp(n)}</dd></div>`;
-  $('#isiUangTab').innerHTML = `<div class="uang-atas"><div class="ringkas">${k ? `<div class="redup">Uang yang seharusnya ada di laci</div><div class="besar">${rp(h.total)}</div>
+  $('#isiUangTab').innerHTML = `<div class="uang-atas">${htmlDompet()}<div class="ringkas">${k ? `<div class="redup">Uang yang seharusnya ada di laci</div><div class="besar">${rp(h.total)}</div>
       <p class="kecil redup">Kasir dibuka ${tgl(k.buka)}, ${jam(k.buka)}</p>
-      <dl>${br('Modal awal', k.modal)}${br('Penjualan tunai', h.jual)}${h.batal ? br('Uang kembali transaksi batal', -h.batal) : ''}${br('Kasbon dibayar tunai', h.kasbon)}${br('Pengeluaran dari laci', -h.keluar)}</dl>
+      <dl>${br('Modal awal', k.modal)}${br('Penjualan tunai', h.jual)}${h.batal ? br('Uang kembali transaksi batal', -h.batal) : ''}${br('Kasbon dibayar tunai', h.kasbon)}${br('Pengeluaran dari laci', -h.keluar)}${h.mutasi ? br('Uang ditambah/diambil', h.mutasi) : ''}</dl>
       <button class="utama lebar" data-act="tutup-kasir">Tutup kasir</button>`
       : `<h2>Kasir belum dibuka</h2><p>Hitung uang di laci sebelum mulai jualan. Saat tutup, aplikasi mengecek apakah uangnya cocok.</p><button class="utama lebar" data-act="buka-kasir">Buka kasir</button>`}</div>
     <div class="ringkas"><div class="redup">Pengeluaran bulan ini</div><div class="besar">${rp(totalBulan)}</div><button class="utama lebar" data-act="keluar-baru">Catat pengeluaran</button></div></div>
@@ -377,7 +435,7 @@ function gambarUang() {
       ${daftar.length > BATAS ? `<p class="kecil redup">Menampilkan ${BATAS} catatan terbaru dari ${daftar.length}.</p>` : ''}` : `<div class="kosong">${kucing()}<p>Belum ada pengeluaran yang dicatat.</p></div>`}</div>
     <div><h2>Riwayat tutup kasir</h2>${riwayat.length ? `<ul class="daftar">${riwayat.map(x => `<li class="baris"><div><b>${tgl(x.tutup)}, ${jam(x.tutup)}</b>
       <div class="kecil redup">Seharusnya ${rp(x.seharusnya)}<br>Dihitung ${rp(x.uang)}${x.catatan ? '<br>' + esc(x.catatan) : ''}</div></div>${labelSelisih(x.uang - x.seharusnya)}</li>`).join('')}</ul>`
-      : '<div class="kosong">Belum ada riwayat.</div>'}</div></div>`;
+      : '<div class="kosong">Belum ada riwayat.</div>'}</div></div>${htmlRiwayatDompet()}`;
 }
 const labelSelisih = n => n === 0 ? '<b class="hijau">Pas</b>' : n > 0 ? `<b class="hijau">Lebih ${rp(n)}</b>` : `<b class="merah">Kurang ${rp(-n)}</b>`;
 
@@ -449,14 +507,31 @@ function dlgSatuan(b) {
 }
 
 function dlgKeluar(k) {
-  const v = k || { waktu: Date.now(), jumlah: 0, jenis: '', catatan: '', laci: !!kasirBuka() };
+  const v = k || { waktu: Date.now(), jumlah: 0, jenis: '', catatan: '', dari: kasirBuka() ? 'laci' : 'tunai' };
   buka(`<h2 id="dlgJudul">${k ? 'Ubah pengeluaran' : 'Catat pengeluaran'}</h2><form data-form="keluar" data-id="${esc(k?.id)}" novalidate><div class="isian">
     <label class="penuh">Jumlah (Rp)<input name="jumlah" inputmode="numeric" data-uang data-kosong="wajib" autocomplete="off" value="${isiUang(v.jumlah)}"></label>
     <label class="penuh">Untuk apa<select name="jenis"><option value="">Pilih jenis</option>${Object.entries(JENIS).map(([id, j]) => `<option value="${id}" ${id === v.jenis ? 'selected' : ''}>${j.nama}</option>`).join('')}</select></label>
     <label>Tanggal<input name="tanggal" type="date" max="${inputTgl(Date.now())}" value="${inputTgl(v.waktu)}"></label>
     <label>Catatan<input name="catatan" value="${esc(v.catatan)}" placeholder="Boleh kosong" autocomplete="off"></label>
-    <label class="penuh centang"><input name="laci" type="checkbox" ${v.laci ? 'checked' : ''}>Uangnya diambil dari laci kasir</label></div>
+    <label class="penuh">Dibayar dari<select name="dari">${Object.entries(DARI).map(([id, l]) => `<option value="${id}" ${id === v.dari ? 'selected' : ''}>${l}</option>`).join('')}</select></label></div>
     <p class="galat" role="alert"></p><div class="tombol">${k ? `<button type="button" class="bahaya" data-act="keluar-hapus" data-id="${esc(k.id)}">Hapus</button>` : ''}${tombolBatal}<button class="utama">Simpan</button></div></form>`);
+}
+
+function dlgDompet(jenis) {
+  const s = saldoDompet();
+  const dua = nilai => `<label>Uang tunai<input name="tunai" inputmode="numeric" data-uang data-kosong="wajib" autocomplete="off" value="${nilai(s.tunai)}" data-semula="${nilai(s.tunai)}"></label>
+    <label>Rekening/QRIS<input name="rekening" inputmode="numeric" data-uang data-kosong="wajib" autocomplete="off" value="${nilai(s.rekening)}" data-semula="${nilai(s.rekening)}"></label>`;
+  const jumlah = '<label class="penuh">Jumlah (Rp)<input name="jumlah" inputmode="numeric" data-uang autocomplete="off"></label>';
+  const isi = {
+    awal: ['Saldo awal dompet', 'Hitung semua uang warung sekarang. Uang tunai termasuk yang ada di laci.', dua(() => '0')],
+    sesuai: ['Sesuaikan saldo', 'Tulis jumlah uang yang sebenarnya. Selisihnya dicatat sebagai penyesuaian.', dua(n => (n < 0 ? '-' : '') + (isiUang(Math.abs(n)) || '0'))],
+    tambah: ['Tambah uang', 'Untuk uang masuk selain penjualan, misalnya tambahan modal. Penjualan sudah masuk otomatis.', `${jumlah}<label class="penuh">Masuk ke<select name="ke">${Object.entries(DARI).map(([id, l]) => `<option value="${id}" ${id === (kasirBuka() ? 'laci' : 'tunai') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`],
+    pindah: ['Pindahkan uang', 'Misalnya menyetor tunai ke bank atau tarik tunai. Total uang tidak berubah.', `<label class="penuh">Arah<select name="arah"><option value="setor">Tunai ke rekening</option><option value="tarik">Rekening ke tunai</option></select></label>${jumlah}
+      ${kasirBuka() ? '<label class="penuh centang"><input name="laci" type="checkbox" checked>Uang tunainya dari/ke laci kasir</label>' : ''}`],
+  }[jenis];
+  buka(`<h2 id="dlgJudul">${isi[0]}</h2><p class="kecil redup">${isi[1]}</p><br><form data-form="dompet" data-id="${jenis}" novalidate><div class="isian">${isi[2]}
+    ${jenis === 'awal' ? '' : '<label class="penuh">Catatan<input name="catatan" placeholder="Boleh kosong" autocomplete="off"></label>'}</div>
+    <p class="galat" role="alert"></p><div class="tombol">${tombolBatal}<button class="utama">Simpan</button></div></form>`);
 }
 
 function dlgTutupKasir() {
@@ -582,6 +657,11 @@ const aksi = {
   'buka-kasir': () => buka(`<h2 id="dlgJudul">Buka kasir</h2><form data-form="bukaKasir" novalidate><label class="label">Modal awal di laci (Rp)<input class="uang" name="modal" inputmode="numeric" data-uang autocomplete="off" placeholder="0"></label>
     <p class="kecil redup">Uang kembalian yang sudah ada di laci sebelum jualan.</p><p class="galat" role="alert"></p><div class="tombol">${tombolBatal}<button class="utama">Buka kasir</button></div></form>`),
   'tutup-kasir': dlgTutupKasir,
+  dompet: el => dlgDompet(el.dataset.id),
+  'mutasi-hapus': el => {
+    if (!confirm('Hapus catatan dompet ini? Saldonya ikut berubah.')) return;
+    if (ubah(d => { d.mutasi = d.mutasi.filter(m => m.id !== el.dataset.id); })) toast('Catatan dihapus');
+  },
   'keluar-baru': () => dlgKeluar(),
   'keluar-ubah': el => dlgKeluar(cariId(data.keluar, el.dataset.id)),
   'keluar-hapus': el => {
@@ -772,8 +852,30 @@ const kirim = {
     // Jam dipertahankan jika tanggal tidak diubah, supaya hitungan laci tetap tepat.
     const waktu = lama && inputTgl(lama.waktu) === f.tanggal.value ? lama.waktu
       : f.tanggal.value === inputTgl(Date.now()) ? Date.now() : new Date(f.tanggal.value + 'T12:00:00').getTime();
-    const k = { waktu, jumlah, jenis, catatan: f.catatan.value.trim(), laci: f.laci.checked };
+    const k = { waktu, jumlah, jenis, catatan: f.catatan.value.trim(), dari: f.dari.value, laci: f.dari.value === 'laci' };
     if (ubah(d => { if (id) Object.assign(cariId(d.keluar, id), k); else d.keluar.push({ id: uid(), ...k }); })) { tutup(); toast('Pengeluaran disimpan'); }
+  },
+  dompet(f, jenis) {
+    const m = { id: uid(), waktu: Date.now(), jenis, tunai: 0, rekening: 0, laci: false, catatan: f.catatan?.value.trim() || '' };
+    if (jenis === 'awal' || jenis === 'sesuai') {
+      const s = jenis === 'awal' ? { tunai: 0, rekening: 0 } : saldoDompet();
+      for (const k of ['tunai', 'rekening']) m[k] = jenis === 'sesuai' && f[k].value === f[k].dataset.semula ? 0 : bacaUang(f[k].value) - s[k];
+      if (jenis === 'sesuai' && !m.tunai && !m.rekening) return galat('Saldonya sudah sama, tidak ada yang diubah.');
+    } else {
+      const n = bacaUang(f.jumlah.value);
+      if (!n) return galat('Isi jumlahnya.');
+      if (jenis === 'tambah') {
+        m[f.ke.value === 'rekening' ? 'rekening' : 'tunai'] = n;
+        m.laci = f.ke.value === 'laci';
+      } else {
+        const s = saldoDompet(), setor = f.arah.value === 'setor';
+        if (n > (setor ? s.tunai : s.rekening)) return galat(`Saldo ${setor ? 'tunai' : 'rekening'} hanya ${rp(setor ? s.tunai : s.rekening)}.`);
+        m.tunai = setor ? -n : n;
+        m.rekening = -m.tunai;
+        m.laci = !!f.laci?.checked;
+      }
+    }
+    if (ubah(d => { d.mutasi.push(m); })) { tutup(); toast('Dompet diperbarui'); }
   },
   bukaKasir(f) {
     if (kasirBuka()) return tutup();
@@ -823,8 +925,8 @@ document.addEventListener('input', e => {
   if (el.id === 'cariKasir') gambarKasir();
   if (el.id === 'cariBarang') gambarBarang();
   if (el.dataset.lama !== undefined) el.dataset.diketik = '1';
-  // Di hitungan laci angka 0 berarti laci kosong, jadi tidak dihapus.
-  if (el.matches('[data-uang]')) el.value = isiUang(bacaUang(el.value)) || (el.name === 'hitung' && /0/.test(el.value) ? '0' : '');
+  // Di hitungan laci dan saldo dompet, angka 0 berarti laci kosong, jadi tidak dihapus.
+  if (el.matches('[data-uang]')) el.value = isiUang(bacaUang(el.value)) || (['hitung', 'tunai', 'rekening'].includes(el.name) && /0/.test(el.value) ? '0' : '');
   if (el.name === 'hitung') $('#selisih').innerHTML = el.value ? labelSelisih(bacaUang(el.value) - hitungLaci(kasirBuka()).total) : '-';
   if (el.name === 'uang') hitungKembalian();
   if (el.name === 'nama' && $('#pratinjau')) gambarFotoForm();
