@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Setiap akun hanya bisa membuka datanya sendiri. Selain itu tertutup.
+    match /warung/{uid}/data/{dokumen} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+  }
+}

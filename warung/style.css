@@ -44,6 +44,9 @@ input, select {
   min-width: 0; padding: 7px 18px 8px; background: var(--kayu); color: #fff8e6; border: 3px solid #5b4636; border-radius: 14px;
   font: 700 21px/1.25 Mali, Nunito, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 0 #5b4636;
 }
+.papan { min-width: 0; }
+.status-sinkron { min-height: 30px; margin-top: 12px; padding: 2px 12px; font-size: 13px; background: #fffdf6ee; box-shadow: none; }
+.status-sinkron.awas { background: var(--kuning); }
 .btn-kepala { flex: none; font-size: 14px; }
 
 .menu {

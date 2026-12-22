@@ -13,7 +13,8 @@
 </head>
 <body>
 <header class="kepala">
-  <h1 id="namaToko">Warung</h1>
+  <div class="papan"><h1 id="namaToko">Warung</h1>
+  <button id="statusSinkron" class="status-sinkron" data-act="pengaturan" hidden></button></div>
   <button class="btn-kepala" data-act="pengaturan"><span data-ikon="pengaturan"></span>Pengaturan</button>
 </header>
 
@@ -62,6 +63,7 @@
 <input id="fileFoto" type="file" accept="image/*" hidden>
 <input id="filePulihkan" type="file" accept="application/json,.json" hidden>
 <script src="ikon.js"></script>
+<script src="sinkron.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

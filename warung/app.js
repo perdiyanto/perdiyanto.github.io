@@ -94,7 +94,17 @@ let tab = 'kasir', kategori = '', rentang = 0, hanyaTipis = false;
 
 // Semua perubahan lewat sini. Jika gagal tersimpan, perubahan dibatalkan.
 function ubah(fn) {
-  fn(data);
+  const lama = sebelumUbah();
+  try {
+    fn(data);
+  } catch (e) {
+    // Misalnya catatannya baru saja dihapus dari perangkat lain.
+    console.error(e);
+    data = muat();
+    gambar();
+    toast('Catatan ini sudah berubah di perangkat lain. Coba lagi.');
+    return false;
+  }
   try {
     localStorage.setItem(KUNCI, JSON.stringify(data));
   } catch (e) {
@@ -103,6 +113,7 @@ function ubah(fn) {
     toast('Gagal menyimpan: penyimpanan HP/browser penuh.');
     return false;
   }
+  catatUbah(lama);
   gambar();
   return true;
 }
@@ -134,6 +145,7 @@ async function tulisFoto(fn) {
 async function simpanFoto(id, isi) {
   await tulisFoto(s => (isi ? s.put(isi, id) : s.delete(id)));
   if (isi) foto.set(id, isi); else foto.delete(id);
+  catatFoto(id);
 }
 async function muatFoto() {
   const db = await bukaDb();
@@ -393,7 +405,7 @@ function dlgBarang(b, barcode = '') {
   const satuan = [...new Set(['pcs', 'bungkus', 'botol', 'sachet', 'kg', 'liter', 'tabung', ...data.barang.map(x => x.satuan)])];
   const pilihan = (nama, daftar) => !daftar.length ? '' : `<div class="chips">${daftar.map(x =>
     `<button type="button" data-act="isi" data-nama="${nama}" data-id="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
-  buka(`<h2 id="dlgJudul">${b ? 'Ubah barang' : 'Tambah barang'}</h2><form data-form="barang" data-id="${esc(b?.id)}" novalidate>
+  buka(`<h2 id="dlgJudul">${b ? 'Ubah barang' : 'Tambah barang'}</h2><form data-form="barang" data-id="${esc(b?.id)}" data-stok="${v.stok}" novalidate>
     <div class="foto"><span id="pratinjau" class="gbr"></span><div><button type="button" id="pilihFoto" data-act="pilih-foto"></button>
     <button type="button" id="hapusFoto" class="bahaya" data-act="hapus-foto">Hapus foto</button><p class="kecil redup">Tanpa foto, gambar dipilih dari nama barang.</p></div></div>
     <div class="isian"><label class="penuh">Nama barang<input name="nama" value="${esc(v.nama)}" autocomplete="off"></label>
@@ -623,12 +635,12 @@ const aksi = {
       d.bon = d.bon.filter(b => b.trxId !== id);
     })) { tutup(); toast('Transaksi dibatalkan'); }
   },
-  pengaturan: () => buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
+  pengaturan: () => { buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
     <label class="penuh">Nama warung<input name="nama" value="${esc(data.toko.nama)}" autocomplete="off"></label>
     <label class="penuh">Alamat di struk<input name="alamat" value="${esc(data.toko.alamat)}" autocomplete="off"></label></div>
     <p class="galat" role="alert"></p><button class="utama lebar">Simpan</button></form>
-    <h3 class="sub">Cadangan data</h3><p class="kecil redup">Data hanya tersimpan di browser perangkat ini. Unduh cadangan secara rutin supaya tidak hilang bila HP rusak atau data browser dihapus.</p>
-    <div class="tombol"><button data-act="cadangkan">Unduh cadangan</button><button data-act="pulihkan">Pulihkan cadangan</button><button data-act="tutup">Tutup</button></div>`),
+    ${htmlSinkron()}<h3 class="sub">Cadangan data</h3><p class="kecil redup">Unduh cadangan secara rutin. Tanpa akun, data hanya tersimpan di perangkat ini dan hilang bila HP rusak atau data browser dihapus.</p>
+    <div class="tombol"><button data-act="cadangkan">Unduh cadangan</button><button data-act="pulihkan">Pulihkan cadangan</button><button data-act="tutup">Tutup</button></div>`); gambarStatus(); },
   cadangkan: () => {
     const d = new Date(), dua = n => String(n).padStart(2, '0');
     const nama = `cadangan-warung-${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}.json`;
@@ -665,6 +677,8 @@ const kirim = {
     if (!Number.isInteger(sisa)) return galat('Sisa eceran harus berupa angka bulat.');
     if (sisa && !b.ecerIsi && !isiLama) return galat('Sisa eceran hanya untuk barang yang dijual eceran.');
     if (sisa) b.stok += sisa / (b.ecerIsi || isiLama);
+    // Stok bisa berkurang di perangkat lain selama formulir terbuka, jadi yang dipakai selisihnya.
+    if (id) b.stok = (cariId(data.barang, id)?.stok ?? 0) + b.stok - Number($('form', dlg).dataset.stok);
     b.stok = rapiStok(b, b.stok);
     if (Number.isNaN(b.grosirMin) || !b.grosirMin !== !b.grosirHarga) return galat('Untuk harga grosir, isi jumlah minimal dan harganya.');
     if (b.grosirHarga && b.grosirHarga >= b.jual) return galat('Harga grosir harus lebih murah dari harga jual.');
@@ -853,11 +867,11 @@ $('#filePulihkan').addEventListener('change', async e => {
     // Cadangan versi lama belum punya foto; foto yang ada dibiarkan.
     if (mentah.foto && typeof mentah.foto === 'object') isiFoto = Object.entries(mentah.foto).filter(([, v]) => FOTO_SAH.test(v));
   } catch { return toast('File ini bukan cadangan warung yang valid.'); }
-  if (!confirm(`Ganti semua data di perangkat ini dengan cadangan (${d.barang.length} barang, ${d.trx.length} transaksi)?`)) return;
+  if (!confirm(`Ganti semua data di perangkat ini dengan cadangan (${d.barang.length} barang, ${d.trx.length} transaksi)?${bacaS()?.uid ? ' Data online di semua perangkat juga ikut diganti.' : ''}`)) return;
   if (!ubah(() => { data = d; })) return;
   let pesan = 'Data dipulihkan';
   if (isiFoto) {
-    try { await tulisFoto(s => { s.clear(); for (const [k, v] of isiFoto) s.put(v, k); }); await muatFoto(); }
+    try { await tulisFoto(s => { s.clear(); for (const [k, v] of isiFoto) s.put(v, k); }); const lama = [...foto.keys()]; await muatFoto(); new Set([...lama, ...foto.keys()]).forEach(catatFoto); }
     catch { pesan = 'Data dipulihkan, tetapi fotonya gagal disimpan.'; }
   }
   keranjang.clear();
@@ -868,7 +882,8 @@ $('#filePulihkan').addEventListener('change', async e => {
 
 document.querySelectorAll('[data-ikon]').forEach(el => { el.innerHTML = IKON[el.dataset.ikon]; });
 gambar();
-muatFoto().then(gambar, () => toast('Foto barang tidak bisa dimuat.'));
+const fotoSiap = muatFoto().then(gambar, () => toast('Foto barang tidak bisa dimuat.'));
+mulaiSinkron();
 // Tombol kembali di APK. Mengembalikan true jika ada yang ditutup.
 window.kembaliAndroid = () => {
   const k = $('#keranjang');

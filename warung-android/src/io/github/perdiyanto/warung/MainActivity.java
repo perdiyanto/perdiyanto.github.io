@@ -21,7 +21,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 
-/** Menampilkan aplikasi web dari folder assets/warung, tanpa internet. */
+/** Menampilkan aplikasi web dari folder assets/warung. Internet hanya untuk sinkronisasi. */
 public class MainActivity extends Activity {
     // Alamat tetap: localStorage terikat pada alamat ini, jadi jangan diubah
     // karena data pengguna akan tampak hilang.
@@ -85,6 +85,9 @@ public class MainActivity extends Activity {
 
     private WebResourceResponse ambil(Uri u) {
         String path = u.getPath();
+        String host = u.getHost();
+        // Hanya layanan Google untuk sinkronisasi yang boleh lewat jaringan (null = teruskan).
+        if ("https".equals(u.getScheme()) && host != null && host.endsWith(".googleapis.com")) return null;
         if (HOST.equals(u.getHost()) && path != null && path.startsWith("/warung/")) {
             try {
                 return new WebResourceResponse(jenis(path), "utf-8", getAssets().open(path.substring(1)));
