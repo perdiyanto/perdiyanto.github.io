@@ -199,7 +199,7 @@ function mulaiHarian() {
   document.addEventListener('change', e => {
     if (e.target.name === 'kota' && e.target.value) pasangLokasi(e.target.value, ...KOTA[e.target.value]);
   });
-  const berkala = () => { gambarCuaca(); ambilCuaca(); cekPengingat(); };
+  const berkala = () => { pasangTema(); gambarCuaca(); ambilCuaca(); cekPengingat(); };
   setInterval(berkala, 30000);
   addEventListener('online', () => ambilCuaca());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) berkala(); });

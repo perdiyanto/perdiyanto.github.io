@@ -14,7 +14,9 @@ service cloud.firestore {
       allow write: if pemilik(uid);
 
       // Kasir: catatan baru saja. Kiriman ulang yang isinya sama tetap diterima.
-      allow create: if kasir(uid) && dokumen.matches('(trx|bon|keluar|pelanggan|kasir)_.*') && request.resource.data.h == false;
+      allow create: if kasir(uid) && dokumen.matches('(trx|bon|keluar|pelanggan|kasir|chat)_.*') && request.resource.data.h == false
+        // Pesan chat harus atas nama akunnya sendiri.
+        && (!dokumen.matches('chat_.*') || request.resource.data.oleh == request.auth.uid);
       allow update: if kasir(uid) && (
         berubah().hasOnly(['ubah'])
         || (dokumen.matches('(pelanggan|kasir)_.*') && request.resource.data.h == false)

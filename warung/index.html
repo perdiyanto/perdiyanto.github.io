@@ -6,6 +6,17 @@
 <title>Aplikasi Warung</title>
 <meta name="description" content="Kasir, stok, kasbon, dan laporan untuk warung. Bisa dipakai tanpa internet.">
 <meta name="theme-color" content="#4fa3cc">
+<script>
+// Dipasang sebelum halaman tampil supaya mode malam tidak berkedip terang. Otomatis = malam dari jam 18.00 sampai 06.00.
+function pasangTema() {
+  let t = 'terang';
+  try { t = localStorage.getItem('warung-tema') || t; } catch {}
+  const jam = new Date().getHours(), malam = t === 'malam' || (t === 'otomatis' && (jam >= 18 || jam < 6));
+  document.documentElement.classList.toggle('malam', malam);
+  document.querySelector('meta[name=theme-color]').content = malam ? '#1d2b4f' : '#4fa3cc';
+}
+pasangTema();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -15,7 +26,8 @@
 <header class="kepala">
   <div class="papan"><h1 id="namaToko">Warung</h1>
   <div class="info"><button id="statusSinkron" class="status-sinkron" data-act="pengaturan" hidden></button><button id="cuaca" class="status-sinkron" data-act="cuaca"></button></div></div>
-  <button class="btn-kepala" data-act="pengaturan"><span data-ikon="pengaturan"></span>Pengaturan</button>
+  <div class="tombol-kepala"><button class="btn-chat" data-act="chat"><span data-ikon="chat"></span>Chat<span id="lencanaChat" class="lencana" hidden></span></button>
+  <button class="btn-kepala" data-act="pengaturan"><span data-ikon="pengaturan"></span>Pengaturan</button></div>
 </header>
 
 <nav class="menu" aria-label="Menu utama">
@@ -68,6 +80,7 @@
 <script src="ikon.js"></script>
 <script src="sinkron.js"></script>
 <script src="harian.js"></script>
+<script src="chat.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

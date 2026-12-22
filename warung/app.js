@@ -50,7 +50,7 @@ function toast(pesan) {
 
 /* ---------- Data ---------- */
 const KUNCI = 'warung-data';
-const kosong = () => ({ versi: 1, toko: { nama: 'Warung Saya', alamat: '' }, barang: [], trx: [], pelanggan: [], bon: [], keluar: [], kasir: [], mutasi: [] });
+const kosong = () => ({ versi: 1, toko: { nama: 'Warung Saya', alamat: '' }, barang: [], trx: [], pelanggan: [], bon: [], keluar: [], kasir: [], mutasi: [], chat: [] });
 
 // Merapikan data dari penyimpanan atau file cadangan. Melempar galat jika bentuknya salah.
 function rapikan(d) {
@@ -76,6 +76,7 @@ function rapikan(d) {
     keluar: larik(d.keluar).map(k => ({ id: s(k.id), waktu: n(k.waktu), jumlah: n(k.jumlah), jenis: Object.hasOwn(JENIS, s(k.jenis)) ? s(k.jenis) : 'lain', catatan: s(k.catatan), laci: k.dari ? k.dari === 'laci' : !!k.laci, dari: Object.hasOwn(DARI, s(k.dari)) ? s(k.dari) : k.laci ? 'laci' : 'tunai' })),
     kasir: larik(d.kasir).map(k => ({ id: s(k.id), buka: n(k.buka), modal: n(k.modal), tutup: n(k.tutup), seharusnya: n(k.seharusnya), uang: n(k.uang), catatan: s(k.catatan) })),
     mutasi: larik(d.mutasi).map(m => ({ id: s(m.id), waktu: n(m.waktu), jenis: Object.hasOwn(MUTASI, s(m.jenis)) ? s(m.jenis) : 'sesuai', tunai: n(m.tunai), rekening: n(m.rekening), laci: !!m.laci, catatan: s(m.catatan) })),
+    chat: larik(d.chat).map(c => ({ id: s(c.id), waktu: n(c.waktu), uid: s(c.uid), nama: s(c.nama), teks: s(c.teks) })),
   };
 }
 
@@ -310,6 +311,7 @@ function gambar() {
   $('#lencana').textContent = nRestock;
   $('#barRestock').textContent = `${nRestock} barang laku hampir habis. Ketuk untuk melihat.`;
   segarkanPengingat();
+  gambarChat();
   document.querySelectorAll('main > section').forEach(s => { s.hidden = s.id !== 'tab-' + tab; });
   ({ kasir: gambarKasir, barang: gambarBarang, kasbon: gambarKasbon, uang: gambarUang, laporan: gambarLaporan })[tab]();
 }
@@ -523,6 +525,7 @@ function buka(html) {
 }
 const tutup = () => dlg.close();
 const galat = pesan => { const g = $('.galat', dlg); if (g) g.textContent = pesan; };
+const tombolTema = () => { const t = localStorage.getItem('warung-tema') || 'terang'; return `<h3 class="sub">Tampilan</h3><div class="chips lipat">${[['terang', 'Terang'], ['malam', 'Mode malam'], ['otomatis', 'Otomatis']].map(([id, l]) => `<button data-act="tema" data-id="${id}" aria-pressed="${id === t}">${l}</button>`).join('')}</div><p class="kecil redup">Otomatis: malam dari jam 18.00 sampai 06.00.</p>`; };
 const tombolHarian = '<h3 class="sub">Cuaca dan pengingat</h3><div class="tombol" style="margin-top:0"><button data-act="cuaca">Cuaca</button><button data-act="atur-pengingat">Pengingat makan dan pulang</button></div>';
 const tombolBatal = '<button type="button" data-act="tutup">Batal</button>';
 
@@ -803,13 +806,18 @@ const aksi = {
       d.bon = d.bon.filter(b => b.trxId !== id);
     })) { tutup(); toast('Transaksi dibatalkan'); }
   },
-  pengaturan: () => { if (adalahKasir()) { buka(`<h2 id="dlgJudul">Pengaturan</h2>${tombolHarian}${htmlSinkron()}<div class="tombol"><button data-act="tutup">Tutup</button></div>`); return gambarStatus(); }
+  pengaturan: () => { if (adalahKasir()) { buka(`<h2 id="dlgJudul">Pengaturan</h2>${tombolTema()}${tombolHarian}${htmlSinkron()}<div class="tombol"><button data-act="tutup">Tutup</button></div>`); return gambarStatus(); }
     buka(`<h2 id="dlgJudul">Pengaturan</h2><form data-form="toko" novalidate><div class="isian">
     <label class="penuh">Nama warung<input name="nama" value="${esc(data.toko.nama)}" autocomplete="off"></label>
     <label class="penuh">Alamat di struk<input name="alamat" value="${esc(data.toko.alamat)}" autocomplete="off"></label></div>
     <p class="galat" role="alert"></p><button class="utama lebar">Simpan</button></form>
-    ${tombolHarian}${htmlSinkron()}<h3 class="sub">Cadangan data</h3><p class="kecil redup">Unduh cadangan secara rutin. Tanpa akun, data hanya tersimpan di perangkat ini dan hilang bila HP rusak atau data browser dihapus.</p>
+    ${tombolTema()}${tombolHarian}${htmlSinkron()}<h3 class="sub">Cadangan data</h3><p class="kecil redup">Unduh cadangan secara rutin. Tanpa akun, data hanya tersimpan di perangkat ini dan hilang bila HP rusak atau data browser dihapus.</p>
     <div class="tombol"><button data-act="cadangkan">Unduh cadangan</button><button data-act="pulihkan">Pulihkan cadangan</button><button data-act="tutup">Tutup</button></div>`); gambarStatus(); },
+  tema: el => {
+    try { localStorage.setItem('warung-tema', el.dataset.id); } catch { return toast('Gagal menyimpan: penyimpanan penuh.'); }
+    pasangTema();
+    for (const b of el.parentElement.children) b.setAttribute('aria-pressed', b === el);
+  },
   cadangkan: () => {
     const d = new Date(), dua = n => String(n).padStart(2, '0');
     const nama = `cadangan-warung-${d.getFullYear()}-${dua(d.getMonth() + 1)}-${dua(d.getDate())}.json`;
@@ -1078,6 +1086,7 @@ gambar();
 const fotoSiap = muatFoto().then(gambar, () => toast('Foto barang tidak bisa dimuat.'));
 mulaiSinkron();
 mulaiHarian();
+mulaiChat();
 // Tombol kembali di APK. Mengembalikan true jika ada yang ditutup.
 window.kembaliAndroid = () => {
   const k = $('#keranjang');

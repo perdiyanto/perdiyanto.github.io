@@ -12,10 +12,10 @@
 const FIREBASE = { apiKey: 'AIzaSyD0sEcG62GgkcJp3tWMJVOxYJ7GYo6T4f4', projectId: 'warung-39b22' };
 const DB = `projects/${FIREBASE.projectId}/databases/(default)/documents`;
 const KUNCI_S = 'warung-sinkron';
-const JENIS_DATA = ['barang', 'trx', 'pelanggan', 'bon', 'keluar', 'kasir', 'mutasi'];
+const JENIS_DATA = ['barang', 'trx', 'pelanggan', 'bon', 'keluar', 'kasir', 'mutasi', 'chat'];
 // Naikkan jika JENIS_DATA bertambah: perangkat yang baru diperbarui lalu mengambil ulang semua data,
 // karena versi lamanya melewatkan jenis yang belum dikenal.
-const SKEMA = 2;
+const SKEMA = 3;
 const JEDA = 15000;
 
 const acak = () => 'd' + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
@@ -29,13 +29,14 @@ function bacaS() {
 const tulisS = s => localStorage.setItem(KUNCI_S, JSON.stringify(s));
 let tokenId = '', tokenHabis = 0;
 let galatS = ''; // '', 'offline', 'login', 'izin', 'kuota', 'lain'
+let galatChat = false; // chat ditolak aturan Firestore lama
 let sedangS = false;
 
 /* ---------- Peran kasir ---------- */
 // Batas yang sama juga dipasang di warung-firebase/firestore.rules. Tetap berlaku setelah keluar,
 // supaya kasir tidak bisa membukanya dengan keluar dari akun.
 const HANYA_PEMILIK = 'Hanya pemilik warung yang bisa melakukan ini.';
-const KHUSUS_PEMILIK = new Set(['barang-baru', 'barang-ubah', 'barang-hapus', 'stok', 'contoh', 'trx-batal', 'keluar-ubah', 'keluar-hapus', 'cadangkan', 'pulihkan', 'dompet', 'mutasi-hapus']);
+const KHUSUS_PEMILIK = new Set(['barang-baru', 'barang-ubah', 'barang-hapus', 'stok', 'contoh', 'trx-batal', 'keluar-ubah', 'keluar-hapus', 'cadangkan', 'pulihkan', 'dompet', 'mutasi-hapus', 'chat-hapus']);
 const adalahKasir = () => bacaS()?.peran === 'kasir';
 function bolehKasir(lama) {
   const baru = potong(data);
@@ -43,7 +44,7 @@ function bolehKasir(lama) {
   for (const [k, v] of baru) {
     if (lama.isi.get(k) === v) continue;
     const j = pisah(k)[0], tambah = !lama.isi.has(k);
-    if (!(['pelanggan', 'kasir'].includes(j) || (tambah && ['trx', 'bon', 'keluar'].includes(j)))) return false;
+    if (!(['pelanggan', 'kasir'].includes(j) || (tambah && ['trx', 'bon', 'keluar', 'chat'].includes(j)))) return false;
   }
   return data.barang.every(b => b.stok <= lama.stok.get(b.id));
 }
@@ -152,6 +153,7 @@ function tulisan(s, dok, bagian) {
     f.v = { stringValue: x === undefined ? '' : j === 'foto' ? x : JSON.stringify(j === 'barang' ? { ...x, stok: undefined } : x) };
     f.h = { booleanValue: x === undefined };
     mask.push('v', 'h');
+    if (j === 'chat' && x) { f.oleh = { stringValue: x.uid }; mask.push('oleh'); }
   }
   if (bagian.has('stok')) {
     f.st = { mapValue: { fields: { [s.dev]: { doubleValue: s.st[id]?.[s.dev] || 0 } } } };
@@ -161,7 +163,8 @@ function tulisan(s, dok, bagian) {
   return { update: { name: `${DB}/warung/${s.warung}/data/${encodeURIComponent(dok)}`, fields: f }, updateMask: { fieldPaths: mask },
     updateTransforms: [{ fieldPath: 'ubah', setToServerValue: 'REQUEST_TIME' }] };
 }
-async function kirimKotor(uid) {
+// Chat dikirim terpisah: satu catatan yang ditolak menggagalkan seluruh kiriman, dan penjualan tidak boleh ikut tertahan.
+async function kirimKotor(uid, chat = false) {
   for (;;) {
     const s = bacaS();
     if (s?.uid !== uid) return;
@@ -169,6 +172,9 @@ async function kirimKotor(uid) {
     let besar = 0;
     for (const [k, versi] of Object.entries(s.kotor)) {
       const [j, id] = pisah(k), nama = j === 'stok' ? `barang_${id}` : k;
+      if ((j === 'chat') !== chat) continue;
+      // Sisa pesan kasir lain di HP yang sama hanya boleh dikirim oleh akunnya sendiri.
+      if (chat && s.peran === 'kasir' && cariId(data.chat, id)?.uid !== s.uid) continue;
       if (!dok.has(nama) && (dok.size >= 200 || besar > 3e6)) continue;
       if (!dok.has(nama)) dok.set(nama, new Set());
       dok.get(nama).add(j === 'stok' ? 'stok' : 'isi');
@@ -191,7 +197,7 @@ const uraiDok = d => {
   for (const [k, v] of Object.entries(f.st?.mapValue?.fields || {})) st[k] = Number(v.doubleValue ?? v.integerValue) || 0;
   // Jenis dan id diambil dari nama dokumen, karena itulah yang dijaga aturan Firestore.
   const [j, id] = pisah(decodeURIComponent(d.name.slice(d.name.lastIndexOf('/') + 1)));
-  return { j, id, v: f.v?.stringValue, h: !!f.h?.booleanValue, st };
+  return { j, id, v: f.v?.stringValue, h: !!f.h?.booleanValue, st, oleh: f.oleh?.stringValue };
 };
 async function ambilHalaman(warung, posisi) {
   const q = { from: [{ collectionId: 'data' }], orderBy: [{ field: { fieldPath: 'ubah' } }, { field: { fieldPath: '__name__' } }], limit: 300 };
@@ -219,7 +225,7 @@ function gabungDok(d, s, daftar) {
     let isi;
     try { isi = JSON.parse(x.v); } catch { continue; }
     if (x.j === 'toko') masuk.toko = isi;
-    else if (JENIS_DATA.includes(x.j)) masuk[x.j].push({ ...isi, id: x.id });
+    else if (JENIS_DATA.includes(x.j)) masuk[x.j].push(x.j === 'chat' ? { ...isi, id: x.id, uid: x.oleh } : { ...isi, id: x.id });
   }
   const rapi = rapikan(masuk);
   d.toko = rapi.toko;
@@ -278,6 +284,7 @@ async function sinkron() {
       if (!kunci) return;
       await fotoSiap;
       await kirimKotor(s.uid);
+      try { await kirimKotor(s.uid, true); galatChat = false; } catch (e) { if (e.jenis !== 'izin') throw e; galatChat = true; }
       await tarik(s.uid);
       galatS = '';
     };
@@ -288,6 +295,7 @@ async function sinkron() {
   } finally {
     sedangS = false;
     gambarStatus();
+    gambarChat();
   }
 }
 // Jangan gambar ulang saat jumlah di keranjang sedang diketik.
@@ -299,7 +307,7 @@ function statusS() {
   const s = bacaS();
   if (!s?.uid) return null;
   if (!s.segar || galatS === 'login') return ['Perlu masuk lagi', 'awas'];
-  const n = Object.keys(s.kotor).length;
+  const n = Object.keys(s.kotor).filter(k => !k.startsWith('chat_')).length;
   if (galatS === 'izin') return [s.peran === 'kasir' ? 'Akses dicabut pemilik' : 'Aturan Firebase belum dipasang', 'awas'];
   if (galatS === 'kuota') return ['Kuota gratis hari ini habis', 'awas'];
   if (galatS === 'offline' || !navigator.onLine) return [n ? `Offline, ${n} belum terkirim` : 'Offline', 'awas'];
