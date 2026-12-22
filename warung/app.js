@@ -459,17 +459,18 @@ function gambarLaporan() {
       : '<div class="kosong">Belum ada transaksi.</div>'}</div></div>`;
 }
 
+const pecahanDompet = s => `<div class="pecahan"><div><span class="kecil">Tunai</span><br><b id="dompetTunai">${rp(s.tunai)}</b></div><div><span class="kecil">Rekening/QRIS</span><br><b id="dompetRekening">${rp(s.rekening)}</b></div></div>`;
 function htmlDompet() {
   if (adalahKasir()) { // hanya melihat jumlahnya
     const s = saldoDompet(), total = s.tunai + s.rekening;
-    return `<div class="ringkas dompet"><div class="redup">Total uang warung</div>${saldoAwal() ? `<div class="besar ${total < 0 ? 'merah' : ''}" id="totalDompet">${rp(total)}</div>` : '<p>Saldo awalnya belum diisi pemilik.</p>'}</div>`;
+    return `<div class="ringkas dompet"><div class="redup">Total uang warung</div>${saldoAwal() ? `<div class="besar ${total < 0 ? 'merah' : ''}" id="totalDompet">${rp(total)}</div>${pecahanDompet(s)}` : '<p>Saldo awalnya belum diisi pemilik.</p>'}</div>`;
   }
   if (!saldoAwal()) return `<div class="ringkas dompet"><h2>Dompet warung</h2><p>Lihat total uang warung, tunai dan di rekening. Isi saldo awal sekali saja, lalu jumlahnya berubah sendiri mengikuti penjualan dan pengeluaran.</p>
     <button class="utama lebar" data-act="dompet" data-id="awal">Isi saldo awal</button></div>`;
   const a = aliranDompet(), s = saldoDompet(a), hari = a.filter(x => x.waktu >= awalHari() && !x.awal).map(x => x.tunai + x.rekening);
   const masuk = hari.reduce((j, n) => j + Math.max(0, n), 0), keluar = hari.reduce((j, n) => j + Math.min(0, n), 0);
   return `<div class="ringkas dompet"><div class="redup">Total uang warung</div><div class="besar ${s.tunai + s.rekening < 0 ? 'merah' : ''}" id="totalDompet">${rp(s.tunai + s.rekening)}</div>
-    <div class="pecahan"><div><span class="kecil">Tunai</span><br><b id="dompetTunai">${rp(s.tunai)}</b></div><div><span class="kecil">Rekening/QRIS</span><br><b id="dompetRekening">${rp(s.rekening)}</b></div></div>
+    ${pecahanDompet(s)}
     <dl><div><dt>Masuk hari ini</dt><dd class="hijau">${rp(masuk)}</dd></div><div><dt>Keluar hari ini</dt><dd class="${keluar ? 'merah' : ''}">${rp(keluar)}</dd></div></dl>
     <div class="tombol"><button data-act="dompet" data-id="tambah">Tambah uang</button><button data-act="dompet" data-id="pindah">Pindahkan</button><button data-act="dompet" data-id="sesuai">Sesuaikan</button></div></div>`;
 }
