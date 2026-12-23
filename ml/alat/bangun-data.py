@@ -8,6 +8,8 @@ Pakai:
 
 Cerita dan tips hero diambil dari catatan-hero.txt (ditulis manual). Hero baru
 yang belum punya catatan tetap masuk, hanya tanpa cerita.
+
+Dijalankan otomatis tiap minggu oleh .github/workflows/perbarui-statistik-ml.yml.
 """
 import json, re, sys, shutil
 from concurrent.futures import ThreadPoolExecutor
@@ -71,7 +73,8 @@ for b in (Path(__file__).parent / 'catatan-hero.txt').read_text().splitlines():
         k = b.split('|'); catatan[k[0]] = k[1:]
 
 urut = [h['slug'] for h in hero]; no = {s: i for i, s in enumerate(urut)}
-rel = lambda l: [[no[x['slug']], x['advantage']] for x in l if x['slug'] in no]
+# selisih di atas 15 poin hanya muncul pada pasangan hero yang sangat jarang bertemu, jadi dibuang
+rel = lambda l: [[no[x['slug']], x['advantage']] for x in l if x['slug'] in no and abs(x['advantage']) <= 15]
 angka = lambda v: float((re.match(r'[\d.]+', str(v or '')) or ['0'])[0])
 
 slug_item = {i['name'].lower(): i['slug'] for i in item}
