@@ -113,7 +113,7 @@ function pasangTipe(el, h, d, lane) {
 const kartu = () => $$('.teks table, table.kt').forEach(t => { t.classList.add('kt'); const j = $$('thead th', t).map(x => x.textContent); $$('tbody tr', t).forEach(r => [...r.children].forEach((c, i) => c.dataset.j = j[i] || '')) });
 
 /* ---------- beranda ---------- */
-function peta() {
+function peta(dalam) {
   const dua = p => p.flatMap(([x, y]) => [[x, y, 1], [y, x, 0]]);
   const turret = dua([[9, 74], [9, 54], [9, 34], [20, 80], [30, 70], [40, 60], [28, 91], [48, 91], [68, 91]]);
   return `<svg viewBox="0 0 100 100" role="img" aria-label="Peta Land of Dawn dengan posisi lima role">
@@ -122,13 +122,13 @@ function peta() {
   ${turret.map(([x, y, k]) => `<rect x="${x - 1.5}" y="${y - 1.5}" width="3" height="3" fill="${k ? '#257de0' : '#c9383a'}"/>`).join('')}
   <circle cx="9" cy="91" r="6" fill="#257de0"/><circle cx="91" cy="9" r="6" fill="#c9383a"/>
   ${[[29, 29, 'Turtle'], [71, 71, 'Lord']].map(([x, y, n]) => `<circle cx="${x}" cy="${y}" r="3" fill="#f4c04e" stroke="#13211f" stroke-width=".6"/><text x="${x}" y="${y + 7}" fill="var(--tinta)">${n}</text>`).join('')}
-  ${Object.keys(LANE).map(l => `<g class="unit" data-l="${l}"><circle r="4.6" fill="var(--muka)" stroke="var(--tinta)" stroke-width=".8"/><image href="gambar/lain/lane-${l.toLowerCase()}.webp" x="-3.4" y="-3.4" width="6.8" height="6.8"/></g>`).join('')}</svg>`;
+  ${dalam ?? Object.keys(LANE).map(l => `<g class="unit" data-l="${l}"><circle r="4.6" fill="var(--muka)" stroke="var(--tinta)" stroke-width=".8"/><image href="gambar/lain/lane-${l.toLowerCase()}.webp" x="-3.4" y="-3.4" width="6.8" height="6.8"/></g>`).join('')}</svg>`;
 }
 function beranda() {
   const urut = f => [...H].sort((a, b) => f(b) - f(a)).slice(0, 5);
   isi.innerHTML = `<div class="depan"><section><h1>Paham teorinya, lalu menangkan match-nya.</h1>
   <p class="pembuka">Cerita dan tugas ${H.length} hero, win rate tiap rank, counter, build, dan latihan yang bisa langsung kamu coba di Mobile Legends.</p>
-  <p><a class="tombol utama" href="#/rencana">Buat rencana match</a> <a class="tombol" style="text-decoration:none;color:inherit;display:inline-block" href="#/hero">Cari hero</a></p></section>
+  <p><a class="tombol utama" href="#/rencana">Buat rencana match</a> <a class="tombol" style="text-decoration:none;color:inherit;display:inline-block" href="#/papan">Papan simulasi</a></p></section>
   <section class="peta" aria-label="Posisi tiap role"><div class="pil" id="fase">${MATERI.fase.map((f, i) => `<button type="button" data-f="${i}">${f.n}</button>`).join('')}</div>${peta()}
   <div class="pil" id="lane">${Object.entries(LANE).map(([k, v]) => `<button type="button" data-l="${k}">${v}</button>`).join('')}</div><p id="petunjuk" aria-live="polite"></p></section></div>
   <h2>Meta saat ini</h2><div class="saring">${pilihRank()}</div>
@@ -136,7 +136,7 @@ function beranda() {
   <section class="panel"><h3>Paling sering dipakai</h3><ul class="baris">${urut(h => st(h)[1]).map(h => barisHero(h, num(st(h)[1], 2) + '%', `Win rate ${num(st(h)[0])}%`)).join('')}</ul></section>
   <section class="panel"><h3>Paling sering di-ban</h3><ul class="baris">${urut(h => st(h)[2]).map(h => barisHero(h, num(st(h)[2]) + '%', `Win rate ${num(st(h)[0])}%`)).join('')}</ul></section></div>
   <p class="redup kecil">Cara menghitung skor dan tier dijelaskan di <a href="#/belajar/statistik">Membaca statistik</a>.</p>
-  <h2>Belajar mulai dari mana?</h2><ul class="alur">${[['#/belajar/peta', 'Kenali posisimu', 'Tugas setiap role dan ukuran keberhasilannya.'], ['#/belajar/objektif', 'Hafalkan jadwalnya', 'Kapan Turtle, Lord, dan buff muncul.'], ['#/build', 'Pahami build', 'Fungsi tiap statistik, kapan membelinya, dan simulatornya.'], ['#/latihan', 'Praktikkan', 'Program empat minggu dan jurnal match.']].map(a => `<li><a href="${a[0]}"><b>${a[1]}</b>${a[2]}</a></li>`).join('')}</ul>`;
+  <h2>Belajar mulai dari mana?</h2><ul class="alur">${[['#/papan', 'Ajarkan di peta', 'Taruh hero, geser posisinya, lalu putar langkahnya.'], ['#/belajar/peta', 'Kenali posisimu', 'Tugas setiap role dan ukuran keberhasilannya.'], ['#/belajar/objektif', 'Hafalkan jadwalnya', 'Kapan Turtle, Lord, dan buff muncul.'], ['#/build', 'Pahami build', 'Fungsi tiap statistik, kapan membelinya, dan simulatornya.'], ['#/latihan', 'Praktikkan', 'Program empat minggu dan jurnal match.']].map(a => `<li><a href="${a[0]}"><b>${a[1]}</b>${a[2]}</a></li>`).join('')}</ul>`;
   let f = 0, l = simpan.baca('lane', 'Jungle');
   const segar = () => { const F = MATERI.fase[f];
     $$('.unit').forEach(u => { const [x, y] = F.pos[u.dataset.l]; u.style.transform = `translate(${x}px,${y}px) scale(${u.dataset.l === l ? 1.35 : 1})`; $('circle', u).setAttribute('fill', u.dataset.l === l ? '#f4c04e' : 'var(--muka)') });
@@ -302,7 +302,7 @@ function halDraft() {
 }
 
 /* ---------- rencana match ---------- */
-const pindah = a => `<div class="pil dwi">${[['draft', 'Cari pick'], ['rencana', 'Rencana match']].map(([k, n]) => `<a href="#/${k}" ${k === a ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</div>`;
+const pindah = a => `<div class="pil dwi">${[['draft', 'Cari pick'], ['rencana', 'Rencana'], ['papan', 'Simulasi']].map(([k, n]) => `<a href="#/${k}" ${k === a ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</div>`;
 const rc = simpan.baca('rencana', { h: '', l: '' }); if (!bySlug[rc.h]) rc.h = '';
 const LIFEBANE = ['sea-halberd', 'dominance-ice', 'glowing-wand'];
 async function halRencana() {
@@ -341,10 +341,100 @@ async function halRencana() {
   ro.innerHTML = `<div class="ringkas"><div><span>Relasi dengan musuh</span><b class="${kelas(tot)}">${tot ? tanda(tot) : 'Netral'}</b><small>${tot > 2 ? 'Matchup menguntungkan.' : tot < -2 ? 'Matchup sulit. Bermain bersama tim.' : 'Tidak ada pihak yang jelas unggul.'}</small></div><div><span>Target utama</span><b>${esc(sasaran.m.n)}</b><small>${depan ? 'Tandai untuk core-mu, lalu kunci dengan CC.' : jarak ? 'Serang saat ia masuk jangkauan aman.' : 'Masuk setelah skill kaburnya terpakai.'}</small></div><div><span>Tempo</span><b>${tempo ? tempo[0] : 'Belum ada data'}</b><small>${tempo ? `Win rate ${num(du0(du))}% di match ${DURASI[0]} menit, ${num(du1(du))}% di ${DURASI[du.length - 1]} menit.` : ''}</small></div></div>
   <div class="dua"><section class="panel"><h3>Paling berbahaya bagimu</h3><ol class="urut">${bahaya.map(kartuM).join('')}</ol>${musuh.length > 1 && tembok.m !== sasaran.m ? `<p><b>Jangan habiskan skill untuk ${esc(tembok.m.n)}.</b> Dia yang paling tebal di tim musuh.</p>` : ''}</section>
   <section class="panel"><h3>Cara bermain ${esc(h.n)}</h3><p>${esc(d.c?.[1] || MATERI.peran[h.r[0]])}</p>${cb ? `<p><b>Combo war:</b> ${cb.l.map(esc).join(' → ')}</p>` : ''}${tempo ? `<p>${tempo[1]}</p>` : ''}</section></div>
-  <section class="panel rcb"><h3>Build: ${TIPE[tp].judul.replace('melawan ', 'lawan ')}</h3>${o ? `<p class="redup kecil">Item inti menang ${num(o.b.w)}% melawan semua musuh. Tambahan adalah saran situs ini. Musuh: ${fisik} Physical, ${sihir} Magic atau campuran.</p><ul class="items enam">${semua.map(([k, j]) => `<li>${item[k] ? `<img src="gambar/item/${k}.webp" alt="" title="${esc(MATERI.alasan[k] || '')}">` : '<span class="kos">?</span>'}${esc(item[k]?.n || k)}<span class="cap ${j === 'Tambahan' ? 'tb' : ''}">${j}</span></li>`).join('')}</ul>${pulih.length ? `<p>${anti ? `<b>Anti-heal sudah ada</b> untuk melawan ${pulih.map(m => esc(m.n)).join(', ')}.` : `<b>Tim perlu satu anti-heal</b> untuk melawan ${pulih.map(m => esc(m.n)).join(', ')}, misalnya ${h.d === 'Magic' ? 'Glowing Wand' : depan ? 'Dominance Ice' : 'Sea Halberd'}.`}</p>` : ''}<button type="button" class="utama" id="rs">Hitung di simulator</button>` : '<p>Belum ada build yang cukup sering menang di rank ini. Coba pilih rank lain.</p>'}</section>
+  <section class="panel rcb"><h3>Build: ${TIPE[tp].judul.replace('melawan ', 'lawan ')}</h3>${o ? `<p class="redup kecil">Item inti menang ${num(o.b.w)}% melawan semua musuh. Tambahan adalah saran situs ini. Musuh: ${fisik} Physical, ${sihir} Magic atau campuran.</p><ul class="items enam">${semua.map(([k, j]) => `<li>${item[k] ? `<img src="gambar/item/${k}.webp" alt="" title="${esc(MATERI.alasan[k] || '')}">` : '<span class="kos">?</span>'}${esc(item[k]?.n || k)}<span class="cap ${j === 'Tambahan' ? 'tb' : ''}">${j}</span></li>`).join('')}</ul>${pulih.length ? `<p>${anti ? `<b>Anti-heal sudah ada</b> untuk melawan ${pulih.map(m => esc(m.n)).join(', ')}.` : `<b>Tim perlu satu anti-heal</b> untuk melawan ${pulih.map(m => esc(m.n)).join(', ')}, misalnya ${h.d === 'Magic' ? 'Glowing Wand' : depan ? 'Dominance Ice' : 'Sea Halberd'}.`}</p>` : ''}<button type="button" class="utama" id="rs">Hitung di simulator</button> <button type="button" id="rp">Simulasikan di peta</button>` : '<p>Belum ada build yang cukup sering menang di rank ini. Coba pilih rank lain.</p>'}</section>
   <h2>Target per menit di ${LANE[rc.l]}</h2><ol class="waktu">${MATERI.fase.map(f => `<li><b>${f.n}</b><span><strong>${f.j}</strong>${f.t[rc.l]}</span></li>`).join('')}</ol>
   <p class="redup kecil">Angka relasi adalah perubahan win rate ${esc(h.n)} dalam poin, hanya dari maksimal enam relasi terkuat tiap hero. Urutan ancaman dan target memakai rumus situs ini, jadi sesuaikan dengan siapa yang sedang unggul di match-mu.</p>`;
+  if (o) $('#rp').onclick = () => { pp ??= bersihPapan(simpan.baca('papan', null)); if (pp.u.length) urung.push(JSON.stringify(pp));
+    const P = MATERI.fase[0].pos, sisa = new Set(Object.keys(P)), merah = musuh.map(m => { const l = m.l.find(x => sisa.has(x)) || [...sisa][0]; sisa.delete(l); return [P[l][1], P[l][0]] });
+    pp = bersihPapan({ u: ['b.' + h.s, ...musuh.map(m => 'm.' + m.s)], f: [{ p: [P[rc.l], ...merah], g: [], n: '' }] }); simpan.tulis('papan', pp); location.hash = '#/papan' };
   if (o) $('#rs').onclick = () => { sim.h = h.s; sim.i = semua.map(x => x[0]).filter(k => item[k]).slice(0, 6); sim.t = TIPE[tp].uji; simpan.tulis('sim', sim); tipe = tp; simpan.tulis('tipe', tp); keSim = true; location.hash = '#/build/' + h.s };
+}
+
+/* ---------- papan simulasi ---------- */
+const WARNA = { e: '#f4c04e', b: '#4c9bf0', m: '#e8585a' }, MAKS = 12;
+const bulat = v => Math.round(Math.min(98, Math.max(2, v)) * 10) / 10;
+/* data dari tautan atau penyimpanan selalu dibersihkan: hero harus dikenal, angka dibatasi */
+function bersihPapan(o) {
+  const u = [], idx = [], ada = new Set(), n = { b: 0, m: 0 }, ttk = a => Array.isArray(a) && Number.isFinite(a[0]) && Number.isFinite(a[1]) ? [bulat(a[0]), bulat(a[1])] : null;
+  (Array.isArray(o?.u) ? o.u : []).forEach((x, i) => { const [t, s] = String(x).split('.'); if ((t === 'b' || t === 'm') && bySlug[s] && !ada.has(s) && n[t] < 5) { ada.add(s); n[t]++; u.push(t + '.' + s); idx.push(i) } });
+  const f = (Array.isArray(o?.f) ? o.f : []).slice(0, MAKS).map(x => ({ p: idx.map(i => ttk(x?.p?.[i]) || [50, 50]), g: (Array.isArray(x?.g) ? x.g : []).filter(Array.isArray).slice(0, 40).flatMap(([j, w, a, z]) => (j === 'p' || j === 'a') && WARNA[w] && ttk(a) && ttk(z) ? [[j, w, ttk(a), ttk(z)]] : []), n: String(x?.n ?? '').slice(0, 200) }));
+  return { u, f: f.length ? f : [{ p: idx.map(() => [50, 50]), g: [], n: '' }] };
+}
+const kodePapan = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const bacaKode = s => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+let pp = null, putar = 0; const urung = [];
+function halPapan(kode) {
+  clearInterval(putar); putar = 0;
+  pp ??= bersihPapan(simpan.baca('papan', null));
+  let pesan = '';
+  if (kode) { try { const o = bersihPapan(bacaKode(kode)); if (pp.u.length) urung.push(JSON.stringify(pp)); pp = o; simpan.tulis('papan', pp); pesan = urung.length ? 'Papan dari tautan dibuka. Tekan Urungkan untuk kembali ke papanmu.' : 'Papan dari tautan dibuka.' } catch { pesan = 'Tautan papan ini rusak atau terpotong.' } history.replaceState(null, '', '#/papan') }
+  let i = 0, alat = 'geser', warna = 'e', pilihan = null;
+  isi.innerHTML = `<h1>Papan simulasi</h1>${pindah('papan')}<p class="pembuka">Taruh hero di peta, geser posisinya, lalu simpan sebagai langkah. Putar semua langkah untuk menjelaskan rotasi atau war.</p>
+  <div class="papan"><section>
+    <div class="alat"><div class="pil" id="pa" role="group" aria-label="Alat">${[['geser', 'Geser'], ['p', 'Panah'], ['a', 'Area']].map(([k, n]) => `<button type="button" data-a="${k}">${n}</button>`).join('')}</div><div class="warna" id="pw" role="group" aria-label="Warna gambar">${[['e', 'Kuning'], ['b', 'Biru'], ['m', 'Merah']].map(([k, n]) => `<button type="button" data-w="${k}" aria-label="${n}" style="--w:${WARNA[k]}"></button>`).join('')}</div><button type="button" id="pu">Urungkan</button></div>
+    <div class="peta lapangan">${peta('<g id="pg0"></g><g id="pg2"></g><g id="pg1"></g>')}</div>
+    <div class="langkah"><button type="button" class="utama" id="pp"></button><div class="pil" id="pl" role="group" aria-label="Langkah"></div></div>
+    <label class="catatan"><span>Catatan <b id="pn"></b></span><textarea id="pc" rows="2" maxlength="200" placeholder="Misalnya: roamer buka vision dulu, jungler menunggu di belakang"></textarea></label>
+  </section><section>
+    <p id="ps" class="redup" role="status"></p>
+    <div class="panel kawan"><h3>Tim biru</h3><div class="slot" data-t="b"></div></div><div class="panel lawan"><h3>Tim merah</h3><div class="slot" data-t="m"></div></div>
+    <p class="redup kecil">Ketuk hero di daftar untuk menghapusnya dari peta.</p>
+    <h3>Mulai dari contoh</h3><div class="pil" id="pk">${MATERI.papan.map((x, k) => `<button type="button" data-k="${k}">${x.n}</button>`).join('')}</div>
+    <div class="pil"><button type="button" class="utama" id="pb">Bagikan papan</button><button type="button" id="ph">Hapus gambar</button><button type="button" id="px">Kosongkan papan</button></div>
+  </section></div>`;
+  const svg = $('.lapangan svg'), kabar = t => $('#ps').textContent = t; kabar(pesan);
+  svg.setAttribute('role', 'group'); svg.setAttribute('aria-label', 'Peta. Geser hero, atau pilih hero lalu gunakan tombol panah di keyboard.');
+  svg.insertAdjacentHTML('afterbegin', `<defs><clipPath id="bdr"><circle r="4.2"/></clipPath>${Object.entries(WARNA).map(([k, w]) => `<marker id="uj-${k}" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${w}"/></marker>`).join('')}</defs>`);
+  const G = ['#pg0', '#pg1', '#pg2'].map(x => $(x)), rekam = () => { urung.push(JSON.stringify(pp)); if (urung.length > 40) urung.shift(); $('#pu').disabled = false }, tulis = () => simpan.tulis('papan', pp);
+  const bentuk = ([j, w, a, z]) => j === 'p' ? `<path d="M${a}L${z}" stroke="${WARNA[w]}" stroke-width="1.5" stroke-linecap="round" fill="none" marker-end="url(#uj-${w})"/>` : `<circle cx="${a[0]}" cy="${a[1]}" r="${Math.max(3, Math.hypot(z[0] - a[0], z[1] - a[1]))}" fill="${WARNA[w]}" fill-opacity=".22" stroke="${WARNA[w]}" stroke-width=".8"/>`;
+  const gambar = sementara => { G[1].innerHTML = [...pp.f[i].g, ...(sementara ? [sementara] : [])].map(bentuk).join('') };
+  const jejak = () => { const s = pp.f[i - 1]; G[0].innerHTML = s ? pp.u.map((x, k) => { const a = s.p[k], z = pp.f[i].p[k]; return Math.hypot(a[0] - z[0], a[1] - z[1]) > 3 ? `<path d="M${a}L${z}" stroke="${WARNA[x[0]]}" stroke-width=".9" stroke-dasharray="1.6 1.6" stroke-opacity=".85"/><circle cx="${a[0]}" cy="${a[1]}" r="1.3" fill="${WARNA[x[0]]}"/>` : '' }).join('') : '' };
+  const taruh = () => $$('.pion', svg).forEach((e, k) => { const [x, y] = pp.f[i].p[k]; e.style.transform = `translate(${x}px,${y}px)`; e.classList.toggle('on', pilihan === pp.u[k]) });
+  const pion = () => { G[2].innerHTML = pp.u.map((x, k) => { const [t, s] = x.split('.'), h = bySlug[s]; return `<g class="pion" data-i="${k}" tabindex="0" role="button" aria-label="${esc(h.n)}, tim ${t === 'b' ? 'biru' : 'merah'}"><circle r="6.2" fill="transparent"/><circle class="cc" r="4.9" fill="${t === 'b' ? '#257de0' : '#c9383a'}"/><image href="${muka(h)}" x="-4.2" y="-4.2" width="8.4" height="8.4" clip-path="url(#bdr)"/></g>` }).join('');
+    $$('.papan .slot').forEach(el => { const t = el.dataset.t, a = pp.u.filter(x => x[0] === t); el.innerHTML = Array.from({ length: 5 }, (_, k) => { const h = a[k] && bySlug[a[k].slice(2)]; return h ? `<button type="button" data-h="${a[k]}" aria-label="Hapus ${esc(h.n)}"><img src="${muka(h)}" alt="">${esc(h.n)}</button>` : '<button type="button" aria-label="Tambah hero"><span class="plus">+</span>Tambah</button>' }).join('') }) };
+  const kendali = () => { $('#pl').innerHTML = pp.f.map((_, k) => `<button type="button" data-f="${k}" aria-pressed="${k === i}" aria-label="Langkah ${k + 1}">${k + 1}</button>`).join('') + (pp.f.length < MAKS ? '<button type="button" data-f="+">+ Langkah</button>' : '') + (pp.f.length > 1 ? '<button type="button" data-f="-" aria-label="Hapus langkah ini">Hapus</button>' : '');
+    $('#pp').textContent = putar ? 'Berhenti' : 'Putar'; $('#pp').disabled = pp.f.length < 2; $('#pn').textContent = `langkah ${i + 1}`; $('#pc').value = pp.f[i].n; $('#pu').disabled = !urung.length };
+  const mode = () => { $$('#pa button').forEach(b => b.setAttribute('aria-pressed', b.dataset.a === alat)); $$('#pw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.w === warna)); svg.classList.toggle('gambar', alat !== 'geser') };
+  const langkah = k => { i = Math.max(0, Math.min(pp.f.length - 1, k)); taruh(); jejak(); gambar(); kendali() };
+  const semua = () => { pion(); langkah(i); mode() };
+  const henti = () => { if (putar) { clearInterval(putar); putar = 0; kendali() } };
+  const titik = e => { const q = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()); return [bulat(q.x), bulat(q.y)] };
+
+  /* geser hero atau menggambar; satu jari saja */
+  let tarik = null;
+  svg.addEventListener('touchstart', e => { if (alat !== 'geser' || e.target.closest('.pion')) e.preventDefault() }, { passive: false });
+  svg.onpointerdown = e => { if (tarik || e.button) return; const q = titik(e);
+    if (alat === 'geser') { const el = e.target.closest('.pion'); if (!el) { pilihan = null; taruh(); return } henti(); const k = +el.dataset.i, a = pp.f[i].p[k]; pilihan = pp.u[k]; tarik = { id: e.pointerId, k, el, dx: a[0] - q[0], dy: a[1] - q[1], lama: JSON.stringify(pp), pindah: 0 }; el.classList.add('tarik'); taruh() }
+    else { henti(); tarik = { id: e.pointerId, a: q, z: q } }
+    svg.setPointerCapture(e.pointerId) };
+  svg.onpointermove = e => { if (!tarik || e.pointerId !== tarik.id) return; const q = titik(e);
+    if (tarik.el) { pp.f[i].p[tarik.k] = [bulat(q[0] + tarik.dx), bulat(q[1] + tarik.dy)]; tarik.pindah = 1; taruh(); jejak() } else { tarik.z = q; gambar([alat, warna, tarik.a, q]) } };
+  const lepas = e => { if (!tarik || e.pointerId !== tarik.id) return; const t = tarik; tarik = null;
+    if (t.el) { t.el.classList.remove('tarik'); if (t.pindah) { urung.push(t.lama); if (urung.length > 40) urung.shift(); tulis(); kendali() } }
+    else { if (e.type === 'pointerup' && Math.hypot(t.z[0] - t.a[0], t.z[1] - t.a[1]) > 3) { rekam(); pp.f[i].g.push([alat, warna, t.a, t.z]); tulis() } gambar() } };
+  svg.onpointerup = svg.onpointercancel = lepas;
+  svg.onkeydown = e => { const el = e.target.closest('.pion'), d = { ArrowLeft: [-2, 0], ArrowRight: [2, 0], ArrowUp: [0, -2], ArrowDown: [0, 2] }[e.key]; if (!el || !d) return; e.preventDefault(); henti(); rekam(); const a = pp.f[i].p[+el.dataset.i]; pp.f[i].p[+el.dataset.i] = [bulat(a[0] + d[0]), bulat(a[1] + d[1])]; tulis(); taruh(); jejak() };
+
+  $('#pa').onclick = e => { if (e.target.dataset.a) { alat = e.target.dataset.a; mode(); kabar({ geser: '', p: 'Tarik jari di peta untuk membuat panah.', a: 'Tarik dari titik tengah untuk membuat area.' }[alat]) } };
+  $('#pw').onclick = e => { if (e.target.dataset.w) { warna = e.target.dataset.w; if (alat === 'geser') alat = 'p'; mode() } };
+  $('#pu').onclick = () => { if (!urung.length) return; henti(); pp = JSON.parse(urung.pop()); tulis(); semua(); kabar('') };
+  $('#pl').onclick = e => { const k = e.target.dataset.f; if (k == null) return; henti();
+    if (k === '+') { rekam(); pp.f.splice(i + 1, 0, { p: pp.f[i].p.map(a => [...a]), g: [], n: '' }); tulis(); langkah(i + 1); kabar(`Langkah ${i + 1} dibuat. Geser hero ke posisi berikutnya.`) }
+    else if (k === '-') { rekam(); pp.f.splice(i, 1); tulis(); langkah(i) } else langkah(+k) };
+  $('#pp').onclick = () => { if (putar) return henti(); let k = 0; langkah(0); putar = setInterval(() => { if (!svg.isConnected) { clearInterval(putar); putar = 0; return } if (++k >= pp.f.length) return henti(); langkah(k) }, 2200); kendali() };
+  let ketik = 0; $('#pc').onfocus = () => { henti(); ketik = 0 }; $('#pc').oninput = e => { if (!ketik) { rekam(); ketik = 1 } pp.f[i].n = e.target.value; tulis() };
+  $$('.papan .slot').forEach(el => el.onclick = async e => { const b = e.target.closest('button'); if (!b) return; henti(); const t = el.dataset.t;
+    if (b.dataset.h) { rekam(); const k = pp.u.indexOf(b.dataset.h); pp.u.splice(k, 1); pp.f.forEach(f => f.p.splice(k, 1)) }
+    else { const s = await pilih(`Cari hero tim ${t === 'b' ? 'biru' : 'merah'}`, daftarHero, pp.u.map(x => x.slice(2))); if (!s || !svg.isConnected) return; rekam();
+      const P = MATERI.fase[0].pos, tempat = l => t === 'b' ? P[l] : [P[l][1], P[l][0]], bebas = l => pp.f[0].p.every(a => Math.hypot(a[0] - tempat(l)[0], a[1] - tempat(l)[1]) > 6);
+      const l = [...bySlug[s].l, ...Object.keys(P)].find(bebas), q = l ? tempat(l) : [50, 50]; pp.u.push(t + '.' + s); pp.f.forEach(f => f.p.push([...q])) }
+    tulis(); semua() });
+  $('#pk').onclick = e => { const k = e.target.dataset.k; if (k == null) return; henti(); rekam(); pp = bersihPapan(MATERI.papan[k].d); i = 0; tulis(); semua(); kabar('Contoh dibuka. Tekan Putar untuk melihatnya.') };
+  $('#ph').onclick = () => { if (!pp.f[i].g.length) return kabar('Belum ada panah atau area di langkah ini.'); rekam(); pp.f[i].g = []; tulis(); gambar(); kendali() };
+  $('#px').onclick = () => { henti(); rekam(); pp = bersihPapan(null); i = 0; tulis(); semua(); kabar('Papan dikosongkan. Tekan Urungkan untuk mengembalikannya.') };
+  $('#pb').onclick = async () => { const url = location.href.split('#')[0] + '#/papan/' + kodePapan(pp);
+    try { if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({ title: 'Papan simulasi Galur Lab', url }); else { await navigator.clipboard.writeText(url); kabar('Tautan disalin. Kirim ke temanmu.') } } catch (x) { if (x.name !== 'AbortError') prompt('Salin tautan ini:', url) } };
+  semua();
 }
 
 /* ---------- build ---------- */
@@ -427,13 +517,13 @@ function halLatihan() {
 
 /* ---------- rute ---------- */
 function hilang() { isi.innerHTML = '<h1>Halaman tidak ditemukan</h1><p><a href="#/">Kembali ke beranda</a></p>' }
-const JUDUL = { hero: 'Hero', statistik: 'Statistik', draft: 'Alat bantu draft', rencana: 'Rencana match', build: 'Build', belajar: 'Belajar', latihan: 'Latihan' };
+const JUDUL = { hero: 'Hero', statistik: 'Statistik', draft: 'Alat bantu draft', rencana: 'Rencana match', papan: 'Papan simulasi', build: 'Build', belajar: 'Belajar', latihan: 'Latihan' };
 async function rute(awal) {
   tutupTip(); if (dlg.open) dlg.close();
   const [a, b] = location.hash.replace(/^#\/?/, '').split('/');
-  $$('.menu a').forEach(e => e.getAttribute('href') === '#/' + (a === 'rencana' ? 'draft' : a) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'));
+  $$('.menu a').forEach(e => e.getAttribute('href') === '#/' + (a === 'rencana' || a === 'papan' ? 'draft' : a) ? e.setAttribute('aria-current', 'page') : e.removeAttribute('aria-current'));
   document.title = JUDUL[a] ? JUDUL[a] + ' | Galur Lab' : 'Galur Lab';
-  const f = { '': beranda, hero: () => b ? halDetail(b) : halHero(), statistik: halStatistik, draft: halDraft, rencana: halRencana, build: () => halBuild(b), belajar: () => halBelajar(b), latihan: halLatihan }[a];
+  const f = { '': beranda, hero: () => b ? halDetail(b) : halHero(), statistik: halStatistik, draft: halDraft, rencana: halRencana, papan: () => halPapan(b), build: () => halBuild(b), belajar: () => halBelajar(b), latihan: halLatihan }[a];
   await (f || hilang)();
   if (awal !== true) { scrollTo(0, 0); isi.focus({ preventScroll: true }) }
 }
