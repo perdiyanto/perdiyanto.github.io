@@ -77,8 +77,16 @@ urut = [h['slug'] for h in hero]; no = {s: i for i, s in enumerate(urut)}
 rel = lambda l: [[no[x['slug']], x['advantage']] for x in l if x['slug'] in no and abs(x['advantage']) <= 15]
 angka = lambda v: float((re.match(r'[\d.]+', str(v or '')) or ['0'])[0])
 
+# item yang sudah dihapus dari game tidak ditampilkan di mana pun
+catat = {b.strip() for b in (Path(__file__).parent / 'item-dihapus.txt').read_text().splitlines() if b and b[0] != '#'}
+mati = lambda i: i.get('removed') or i['slug'] in catat
+dihapus = [i['name'] for i in item if mati(i)]
+item = [i for i in item if not mati(i)]
 slug_item = {i['name'].lower(): i['slug'] for i in item}
-KUNO = {'magic boots': 'magic-shoes', 'demon boots': 'demon-shoes'}
+# nama lama -> nama sekarang, misalnya Athena's Shield -> Valkyrie's Shield
+f_nama = SUMBER / 'src/data/item-names.json'
+KUNO = {a.lower(): slug_item[b.lower()] for a, b in json.loads(f_nama.read_text())['renamed'].items() if b.lower() in slug_item}
+asing = set()
 def ke_item(n):
     """'Swift Boots - Dire Hit' -> [slug, keterangan sepatu]"""
     m = re.match(r"(?:(\w+ Hunter)'s )?(.+?)\s*(?:-\s*(\w[\w ]*))?$", n)
@@ -87,7 +95,8 @@ def ke_item(n):
     s = slug_item.get(n.lower()) or slug_item.get(k) or KUNO.get(k)
     return [s, None if n.lower() in slug_item else (berkah or roam)] if s else [None, n]
 def build(b):
-    return {'i': [ke_item(x) for x in b['items']], 'e': b['emblem'], 't': b['talents'], 's': b['spell'], 'w': b.get('winRate'), 'p': b.get('pickRate')}
+    i = [ke_item(x) for x in b['items']]; asing.update(n for s, n in i if not s); ada = [x for x in i if x[0]]
+    return {'i': ada, 'x': len(i) - len(ada), 'e': b['emblem'], 't': b['talents'], 's': b['spell'], 'w': b.get('winRate'), 'p': b.get('pickRate')}
 
 daftar = []
 for h in hero:
@@ -112,7 +121,7 @@ for h in hero:
     cat = catatan.get(s)
     if not cat: print('belum ada catatan:', s)
     tulis(f'hero/{s}.json', {'c': cat, 'sk': sk,
-        'b': {ln: {k: [build(b) for b in v] for k, v in x.items()} for ln, x in stat['builds'].get(s, {}).items()},
+        'b': {ln: {k: [y for y in map(build, v) if not y.pop('x')] for k, v in x.items()} for ln, x in stat['builds'].get(s, {}).items()},
         'pg': {ln: {k: build(v) for k, v in x.items()} for ln, x in stat['guides'].get(s, {}).items()},
         'cb': [{'t': x['type'], 'l': [y['name'] or 'Basic Attack' for y in x['skills']]} for x in combo.get(s, [])],
         'du': {k: [x['winRate'] for x in v] for k, v in evo['duration'].get(s, {}).items()},
@@ -131,4 +140,5 @@ for k in ('emblems', 'spells', 'talents'):
     for n, p in vis[k].items(): gambar(p, f"lain/{'spell-' if k == 'spells' else ''}{n}.webp", 64)
 for n in ('exp', 'gold', 'jungle', 'mid', 'roam'): gambar(f'/visuels/lanes/{n}.webp', f'lain/lane-{n}.webp', 64)
 with ThreadPoolExecutor(4) as kolam: list(kolam.map(kompres, antrean.items()))
+print('item dihapus dari game:', ', '.join(dihapus) or '-'); print('nama item di build yang tidak ada di toko:', ', '.join(sorted(asing)) or '-')
 print(len(daftar), 'hero,', len(its), 'item, diukur', stat['rankings']['measuredAt'][:10], 'patch', stabil[0]['version'])

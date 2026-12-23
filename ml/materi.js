@@ -105,7 +105,7 @@ ${[['Anti-heal', 'Efek yang mengurangi heal dan shield musuh, misalnya dari Sea 
   jenis: [
     ['Menembus tank', 'Musuh membeli Physical Defense', ['malefic-roar', 'malefic-gun', 'demon-hunter-sword'], 'Penetrasi persen makin berharga ketika pertahanan target tebal.'],
     ['Menembus Magic Defense', 'Musuh membeli Radiant Armor atau sejenisnya', ['divine-glaive', 'genius-wand', 'glowing-wand'], 'Genius Wand di awal, Divine Glaive setelah musuh punya Magic Defense.'],
-    ['Mengurangi heal', 'Ada Estes, Uranus, Alice, atau Yu Zhong', ['sea-halberd', 'dominance-ice', 'glowing-wand', 'necklace-of-durance'], 'Cukup satu atau dua orang yang membelinya.'],
+    ['Mengurangi heal', 'Ada Estes, Uranus, Alice, atau Yu Zhong', ['sea-halberd', 'dominance-ice', 'glowing-wand'], 'Cukup satu atau dua orang yang membelinya.'],
     ['Menahan Magic Damage', 'Mage musuh yang paling sakit', ['radiant-armor', 'valkyrie-s-shield', 'tough-boots'], 'Radiant Armor untuk damage beruntun, Valkyrie\'s Shield untuk burst.'],
     ['Menahan Basic Attack', 'Marksman musuh sudah jadi', ['blade-armor', 'chastise-pauldron', 'wind-of-nature'], 'Blade Armor memantulkan damage, Wind of Nature kebal Physical Damage 2 detik.'],
     ['Bertahan dari culikan', 'Ada Saber, Gusion, atau Ling', ['winter-crown', 'immortality', 'rose-gold-meteor', 'queen-s-wings'], 'Winter Crown dipakai tepat setelah musuh melompat masuk.']

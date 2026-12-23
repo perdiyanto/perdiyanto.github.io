@@ -1,0 +1,9 @@
+# Item yang sudah dihapus dari game (satu slug per baris). Sumber: status Liquipedia dan riwayat patch wiki.
+# Tetap dicatat di sini karena tanda "removed" di sumber data kadang hilang saat sinkronisasi.
+# Hapus barisnya kalau item itu kembali ke game.
+bloodlust-axe
+calamity-reaper
+necklace-of-durance
+scarlet-phantom
+shadow-twinblades
+twilight-armor

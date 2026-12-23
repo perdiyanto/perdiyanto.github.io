@@ -24,8 +24,10 @@ cek(inti['diukur'] >= lama['diukur'], f"data mundur: {lama['diukur']} -> {inti['
 hilang = {h['s'] for h in lama['hero']} - {h['s'] for h in H}
 cek(not hilang, f'hero hilang: {sorted(hilang)}')
 cek(len({h['s'] for h in H}) == len(H), 'slug hero dobel')
-cek(len(item) >= 95, f'item hanya {len(item)}')
+cek(len(item) >= 90, f'item hanya {len(item)}')
 for i in item: cek(slug(i['s']) and angka(i['h'], 0, 9999) and set(i['c'].split()) and '<' not in i['c'], f"item janggal: {i['s']}")
+
+SLUG_ITEM = {i['s'] for i in item}
 
 for h in H:
     s = h['s']
@@ -46,6 +48,8 @@ for h in H:
     for ln in d['b'].values():
         for daftar in ln.values():
             for b in daftar: cek(angka(b['w'], 0, 100) and angka(b['p'], 0, 100) and b['i'], f'{s}: build janggal')
+    for v in [b for x in d['b'].values() for y in x.values() for b in y] + [b for x in d['pg'].values() for b in x.values()]:
+        cek(all(k in SLUG_ITEM for k, _ in v['i']), f"{s}: build memuat item yang tidak ada di game: {v['i']}")
     for v in d['du'].values(): cek(all(angka(x, 0, 100) for x in v), f'{s}: win rate per durasi janggal')
 
 for k in RANK:

@@ -74,7 +74,7 @@ const jenisItem = (h, inti) => {
   const sihir = h.d === 'Magic' || (h.d === 'Mixed' && n('Magic') >= n('Attack'));
   if (r === 'Fighter' || r === 'Tank') return sihir ? 'petarungSihir' : ada('corrosion-scythe', 'demon-hunter-sword', 'golden-staff') ? 'pukulan' : 'petarung';
   if (sihir) return 'sihir';
-  if (ada('berserker-s-fury', 'haas-claws', 'windtalker', 'scarlet-phantom', 'great-dragon-spear')) return 'crit';
+  if (ada('berserker-s-fury', 'haas-claws', 'windtalker', 'great-dragon-spear')) return 'crit';
   return ada('corrosion-scythe', 'demon-hunter-sword', 'golden-staff', 'malefic-gun') ? 'pukulan' : 'skill';
 };
 /* Inti = build pemenang yang tercatat. Tambahan = item penangkal, tanpa pasif bernama sama karena tidak menumpuk. */
@@ -84,7 +84,7 @@ function buildTipe(h, d, l, t) {
   const nilai = x => (x.w - 50) * x.p / (x.p + 3) + 1.5 * x.i.filter(([k]) => cocok.has(k)).length;
   const b = [...semua].sort((x, y) => nilai(y) - nilai(x))[0], g = d.pg[l]?.[rank], inti = b.i.map(([k, n]) => k || n), j = jenisItem(h, inti);
   const pakai = new Set(inti.flatMap(pasif)), isi = [...inti], plus = [];
-  for (const k of [...MATERI.tambahan[j][t], ...MATERI.cadangan[j]]) { if (isi.length >= 5) break; if (isi.includes(k) || pasif(k).some(p => pakai.has(p))) continue; isi.push(k); plus.push(k); pasif(k).forEach(p => pakai.add(p)) }
+  for (const k of [...MATERI.tambahan[j][t], ...MATERI.cadangan[j]]) { if (isi.length >= 5) break; if (!item[k] || isi.includes(k) || pasif(k).some(p => pakai.has(p))) continue; isi.push(k); plus.push(k); pasif(k).forEach(p => pakai.add(p)) }
   const sp = g?.i.find(([k]) => item[k]?.c === 'Movement') || [j === 'sihir' ? 'arcane-boots' : j === 'crit' || j === 'pukulan' ? 'swift-boots' : 'tough-boots', null];
   const atas = new Set([...semua.filter(x => x !== b).flatMap(x => x.i), ...(g?.i || [])].map(x => x[0]));
   return { b, inti, plus, sp, atas, j };
@@ -216,7 +216,7 @@ async function halDetail(s) {
   const satu = (x, j) => `<div class="build"><h3>${j}</h3><ul class="items">${x.i.map(([k, n]) => { const o = item[k]; return `<li>${o ? `<img src="gambar/item/${k}.webp" alt="" loading="lazy" title="${esc(o.n)}">` : '<span class="kos">?</span>'}${esc(o ? o.n : n)}${o && n ? ` <span class="redup">(${esc(n)})</span>` : ''}</li>` }).join('')}</ul>
     <div class="lencana">${x.e ? `<span>${x.e.toLowerCase() === 'all' ? '' : `<img src="gambar/lain/${kunci(x.e)}-emblem.webp" alt="">`}Emblem ${x.e.toLowerCase() === 'all' ? 'umum' : esc(x.e)}</span>` : ''}${x.t.map(t => `<span><img src="gambar/lain/${kunci(t)}.webp" alt="">${esc(t)}</span>`).join('')}${x.s ? `<span><img src="gambar/lain/spell-${kunci(x.s)}.webp" alt="">Spell ${esc(x.s)}</span>` : ''}</div></div>`;
   const segar = () => { $$('#bl button').forEach(e => e.setAttribute('aria-pressed', e.dataset.l === l)); const a = (d.b[l]?.[rank] || []).filter(x => x.w >= 45), g = d.pg[l]?.[rank];
-    $('#bd').innerHTML = (a.map((x, i) => satu(x, `Pilihan ${i + 1}: menang ${num(x.w)}%, dipakai ${num(x.p)}%`)).join('') + (g ? satu(g, 'Build lengkap dari pemain peringkat atas') : '')) || '<p>Belum ada data build di rank ini.</p>' };
+    $('#bd').innerHTML = (a.map((x, i) => satu(x, `Pilihan ${i + 1}: menang ${num(x.w)}%, dipakai ${num(x.p)}%`)).join('') + (g ? satu(g, 'Build lengkap dari pemain peringkat atas') + (g.x ? `<p class="redup kecil">${g.x} item di build aslinya sudah tidak ada di game, jadi tidak ditampilkan. Isi slotnya sesuai tipe musuh di atas.</p>` : '') : '')) || '<p>Belum ada data build di rank ini.</p>' };
   $('#bl').onclick = e => { if (e.target.dataset.l) { l = e.target.dataset.l; segar() } }; segar();
   $$('.lencana img').forEach(i => i.onerror = () => i.remove());
 }
@@ -304,7 +304,7 @@ function halDraft() {
 /* ---------- rencana match ---------- */
 const pindah = a => `<div class="pil dwi">${[['draft', 'Cari pick'], ['rencana', 'Rencana match']].map(([k, n]) => `<a href="#/${k}" ${k === a ? 'aria-current="page"' : ''}>${n}</a>`).join('')}</div>`;
 const rc = simpan.baca('rencana', { h: '', l: '' }); if (!bySlug[rc.h]) rc.h = '';
-const LIFEBANE = ['sea-halberd', 'dominance-ice', 'glowing-wand', 'necklace-of-durance'];
+const LIFEBANE = ['sea-halberd', 'dominance-ice', 'glowing-wand'];
 async function halRencana() {
   const h = bySlug[rc.h], musuh = dr.m.map(s => bySlug[s]).filter(m => m !== h), n = Object.fromEntries(Object.keys(TIPE).map(k => [k, musuh.filter(m => golongan(m) === k).length]));
   const tombol = (x, a) => x ? `<button type="button" data-${a} aria-label="Ganti ${esc(x.n)}"><img src="${muka(x)}" alt="">${esc(x.n)}</button>` : `<button type="button" data-${a} aria-label="Tambah hero"><span class="plus">+</span>Tambah</button>`;
@@ -376,7 +376,7 @@ function halBuild(s) {
   <div class="slot">${Array.from({ length: 6 }, (_, i) => { const o = item[sim.i[i]]; return o ? `<button type="button" data-x="${i}" aria-label="Hapus ${esc(o.n)}"><img src="gambar/item/${o.s}.webp" alt="">${esc(o.n)}</button>` : '<button type="button" aria-label="Tambah item"><span class="plus">+</span>Item</button>' }).join('')}</div><label class="isian" style="display:block"><span class="redup kecil">Uji melawan</span><select id="st">${Object.entries(TARGET).map(([k, v]) => `<option value="${k}"${k === sim.t ? ' selected' : ''}>${v[0]}</option>`).join('')}</select></label><button type="button" id="sk">Kosongkan item</button></section><section class="panel"><h3>Hasil</h3><div id="hs" aria-live="polite"></div></section></div>
   <h2>Fungsi setiap statistik</h2><div class="gulir"><table class="kt"><thead><tr><th>Statistik</th><th>Fungsi</th><th>Kapan diprioritaskan</th></tr></thead><tbody>${F.map(f => `<tr><td><b>${f[0]}</b></td><td>${f[1]}</td><td>${f[2]}</td></tr>`).join('')}</tbody></table></div>
   <h2>Rumus pertahanan</h2><div class="rumus">Damage diterima = damage × 120 ÷ (120 + defense)</div><p>Defense 120 memotong damage menjadi setengah, dan defense 240 menjadi sepertiga. Setiap poin defense menambah HP efektif dengan jumlah yang sama, jadi HP dan defense paling kuat jika dibeli bersama. Penetrasi bekerja dengan menurunkan angka defense di rumus ini.</p>
-  <h2>Item penangkal</h2><div class="dua">${MATERI.jenis.map(j => `<section class="panel"><h3>${j[0]}</h3><p class="redup">${j[1]}</p><ul class="items">${j[2].map(k => `<li><img src="gambar/item/${k}.webp" alt="" loading="lazy">${esc(item[k].n)}</li>`).join('')}</ul><p>${j[3]}</p></section>`).join('')}</div>
+  <h2>Item penangkal</h2><div class="dua">${MATERI.jenis.map(j => `<section class="panel"><h3>${j[0]}</h3><p class="redup">${j[1]}</p><ul class="items">${j[2].filter(k => item[k]).map(k => `<li><img src="gambar/item/${k}.webp" alt="" loading="lazy">${esc(item[k].n)}</li>`).join('')}</ul><p>${j[3]}</p></section>`).join('')}</div>
   <h2>Katalog item</h2><div class="saring"><label>Cari item<input type="search" id="iq" placeholder="Nama atau efek"></label>${opsi('ic', 'Jenis', 'Semua jenis', [['Attack', 'Attack'], ['Magic', 'Magic'], ['Defense', 'Defense'], ['Movement', 'Sepatu']])}</div><div class="panel" id="kt"></div>`;
   const hasil = () => { const o = hitungBuild(), r = (a, b) => `<tr><td>${a}</td><td class="n">${b}</td></tr>`, b0 = v => num(v, 0), pct = v => num(v, v % 1 ? 1 : 0) + '%';
     $('#hs').innerHTML = `<table><tbody>${r('Harga total', b0(o.harga) + ' gold')}${r('HP', b0(o.hp))}${r('Physical Attack', b0(o.pa))}${r('Magic Power', b0(o.mp))}${r('Physical Defense', b0(o.pd))}${r('Magic Defense', b0(o.md))}${r('Bonus Attack Speed', pct(o.as))}${r('Crit Chance', pct(o.cr))}${r('Cooldown Reduction', pct(o.cdr))}${r('Movement Speed', b0(o.ms))}${r('<b>HP efektif lawan Physical</b>', `<b>${b0(o.ehp)}</b>`)}${r('<b>HP efektif lawan Magic</b>', `<b>${b0(o.ehm)}</b>`)}${o.sihir ? r('<b>Contoh skill 300 + 120% Magic Power</b>', `<b>${b0(o.sk)}</b>`) + r('Damage yang menembus', pct(Math.round(o.lm * 100))) : r('<b>Rata-rata satu Basic Attack</b>', `<b>${b0(o.ba)}</b>`) + r('Damage yang menembus', pct(Math.round(o.lf * 100))) + r('Pukulan sampai target kalah', b0(Math.ceil(o.thp / o.ba)))}</tbody></table><p class="redup kecil">Perkiraan untuk perbandingan. Efek pasif bersyarat, emblem, dan skill hero tidak dihitung. Nilai per level dianggap naik merata.</p>` };
