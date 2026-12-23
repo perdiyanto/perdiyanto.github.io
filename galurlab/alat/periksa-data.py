@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Memeriksa data hasil bangun-data.py sebelum diterbitkan. Keluar dengan kode 1 kalau ada yang janggal.
 
-Pakai: python3 -I ml/alat/periksa-data.py [inti.json lama]
+Pakai: python3 -I galurlab/alat/periksa-data.py [inti.json lama]
 """
 import json, re, sys
 from pathlib import Path

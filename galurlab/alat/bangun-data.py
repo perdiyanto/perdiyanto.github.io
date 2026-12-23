@@ -4,7 +4,7 @@
 Pakai:
     git clone --depth 1 https://github.com/achedon12/mlbb /tmp/mlbb
     pip install pillow
-    python3 -I ml/alat/bangun-data.py /tmp/mlbb
+    python3 -I galurlab/alat/bangun-data.py /tmp/mlbb
 
 Cerita dan tips hero diambil dari catatan-hero.txt (ditulis manual). Hero baru
 yang belum punya catatan tetap masuk, hanya tanpa cerita.

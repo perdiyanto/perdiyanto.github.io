@@ -26,17 +26,17 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --only-binary :all: pillow==13.0.0
-          cp ml/data/inti.json "$RUNNER_TEMP/lama.json"
-          "$RUNNER_TEMP/venv/bin/python" -I ml/alat/bangun-data.py "$RUNNER_TEMP/sumber"
-          python3 -I ml/alat/periksa-data.py "$RUNNER_TEMP/lama.json"
+          cp galurlab/data/inti.json "$RUNNER_TEMP/lama.json"
+          "$RUNNER_TEMP/venv/bin/python" -I galurlab/alat/bangun-data.py "$RUNNER_TEMP/sumber"
+          python3 -I galurlab/alat/periksa-data.py "$RUNNER_TEMP/lama.json"
       - name: Simpan perubahan
         id: simpan
         env:
           TOKEN: ${{ github.token }}
         run: |
-          git add -A ml/data ml/gambar
+          git add -A galurlab/data galurlab/gambar
           if git diff --cached --quiet; then echo "Tidak ada data baru."; exit 0; fi
-          tanggal=$(python3 -c "import json; print(json.load(open('ml/data/inti.json'))['diukur'])")
+          tanggal=$(python3 -c "import json; print(json.load(open('galurlab/data/inti.json'))['diukur'])")
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit --quiet -m "Perbarui statistik ML ($tanggal)"
           git push "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:$GITHUB_REF_NAME"
@@ -49,7 +49,7 @@ jobs:
         run: |
           gh api -X POST "repos/$GITHUB_REPOSITORY/pages/builds" || echo "::warning::Permintaan terbit ditolak, menunggu penerbitan biasa."
           for i in $(seq 1 30); do
-            if curl -fsS "https://$GITHUB_REPOSITORY_OWNER.github.io/ml/data/inti.json?t=$i$RANDOM" | cmp -s - ml/data/inti.json; then echo "Sudah tayang."; exit 0; fi
+            if curl -fsS "https://$GITHUB_REPOSITORY_OWNER.github.io/galurlab/data/inti.json?t=$i$RANDOM" | cmp -s - galurlab/data/inti.json; then echo "Sudah tayang."; exit 0; fi
             sleep 20
           done
           echo "::error::Data sudah tersimpan, tetapi belum tayang setelah 10 menit."; exit 1
