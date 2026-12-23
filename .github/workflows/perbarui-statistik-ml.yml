@@ -1,4 +1,4 @@
-# Memperbarui statistik Papan Taktik ML setiap Selasa pukul 09.17 WIB.
+# Memperbarui statistik Galur Lab setiap Selasa pukul 09.17 WIB.
 # Sumbernya (achedon12/mlbb) menyinkronkan data lengkap setiap Senin.
 # Bisa juga dijalankan manual: tab Actions > Perbarui statistik ML > Run workflow.
 name: Perbarui statistik ML
